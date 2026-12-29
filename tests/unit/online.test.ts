@@ -12,7 +12,6 @@ import type { AppEvent } from '../../src/shared/types.ts';
 import { content, setup, tempDir } from './helpers.ts';
 
 const RAG = 'phases/11-llm-engineering/06-rag';
-const windows = process.platform === 'win32';
 const fake = join(import.meta.dirname, '..', 'fixtures', 'claude', 'fake-claude.mjs');
 const rss = (items: [string, string, string][]) => `<?xml version="1.0"?><rss><channel><title>T</title>${items.map(([t, l, d]) => `<item><title>${t}</title><link>${l}</link><pubDate>${d}</pubDate><description><![CDATA[<p>About ${t} &amp; more</p><script>alert(1)</script>]]></description></item>`).join('')}</channel></rss>`;
 const NOW = 'Tue, 29 Dec 2026 08:00:00 GMT';
@@ -265,7 +264,7 @@ describe('courses from YouTube', () => {
 });
 
 // Windows cannot start a script as a program, so the stand-in for Claude Code runs elsewhere only.
-describe.skipIf(windows)('Claude', () => {
+describe('Claude', () => {
   it('streams a reply, reads only its folder, and remembers the chat', async () => {
     const s = start();
     s.applications.save({ platformId: 1, company: 'Acme', role: 'AI', status: 'applied', appliedOn: null, location: '', link: '', contact: 'priya@example.com', nextStep: '', nextStepOn: null, notes: '' });

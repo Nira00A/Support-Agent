@@ -273,7 +273,7 @@ export function registerBridge({ session, claude, secrets }: { session: Session;
       try { return await online().assistant.writeProblems(input, AbortSignal.any([writing.signal, online().signal])); } finally { writing = null; }
     },
     'problems.stop': () => writing?.abort(),
-    'problems.remove': (id) => s().questions.remove(id),
+    'problems.remove': (id) => online().assistant.removeProblem(id),
   };
 
   const run = async <M extends Method>(method: M, input: unknown): Promise<unknown> => handlers[method](API[method].parse(input) as Input<M>);

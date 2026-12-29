@@ -51,8 +51,8 @@ function decorate(view: EditorView): DecorationSet {
       const heading = node.name.match(/^ATXHeading(\d)$/);
       if (heading) found.push(Decoration.line({ class: `cm-h${heading[1]}` }).range(state.doc.lineAt(node.from).from));
       if (node.name === 'Blockquote') for (let n = state.doc.lineAt(node.from).number; n <= state.doc.lineAt(node.to).number; n++) found.push(Decoration.line({ class: 'cm-quoted' }).range(state.doc.line(n).from));
-      if (node.name === 'FencedCode') { code.push(node); for (let n = state.doc.lineAt(node.from).number; n <= state.doc.lineAt(node.to).number; n++) found.push(Decoration.line({ class: 'cm-coded' }).range(state.doc.line(n).from)); return false; }
-      if (node.name === 'InlineCode') code.push(node);
+      if (node.name === 'FencedCode') { code.push({ from: node.from, to: node.to }); for (let n = state.doc.lineAt(node.from).number; n <= state.doc.lineAt(node.to).number; n++) found.push(Decoration.line({ class: 'cm-coded' }).range(state.doc.line(n).from)); return false; }
+      if (node.name === 'InlineCode') code.push({ from: node.from, to: node.to });
       if (node.name === 'Link') { const url = node.node.getChild('URL'); if (url) found.push(Decoration.mark({ class: 'cm-weblink', attributes: { 'data-url': state.sliceDoc(url.from, url.to), title: state.sliceDoc(url.from, url.to) } }).range(node.from, node.to)); }
       if (node.name === 'URL' && node.node.parent?.name !== 'Link') { found.push(Decoration.mark({ class: 'cm-weblink', attributes: { 'data-url': state.sliceDoc(node.from, node.to) } }).range(node.from, node.to)); return; }
       if (node.name === 'TaskMarker' && !editing(node.from)) found.push(Decoration.replace({ widget: new TaskBox(/x/i.test(state.sliceDoc(node.from, node.to))) }).range(node.from, node.to));

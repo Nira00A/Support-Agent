@@ -127,6 +127,7 @@ function Watch({ course }: { course: Course }) {
         <div className="watch">
           <div className="stack">
             <div className="player">{player.src && <iframe ref={player.frame} key={player.src} src={player.src} title={video.title || 'YouTube video'} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen onLoad={player.listen} />}</div>
+            {player.silent && <p className="notice">YouTube has not answered yet, so your place is not being saved. Check your internet connection, or <button type="button" className="link" onClick={() => openLink(`https://www.youtube.com/watch?v=${video.id}`)}>open it on YouTube</button>.</p>}
             <div className="now"><h2>{video.title || 'Untitled video'}</h2><div className="actions"><button type="button" onClick={() => mark.mutate({ id: course.id, video: video.id, on: !video.watched })}>{video.watched ? <><Icon name="check" />Watched</> : 'Mark as watched'}</button>{next && <button type="button" onClick={() => player.open(next.id, next.seconds)}>Next video</button>}<button type="button" className="icon-button" aria-label="Open on YouTube" title="Open on YouTube" onClick={() => openLink(`https://www.youtube.com/watch?v=${video.id}`)}><Icon name="out" /></button></div></div>
             <NotePanel ref={editor} item={`video/${video.id}`} title={video.title || `Video ${video.id}`} onLink={follow} tools={<button type="button" className="chip" disabled={player.time === null} title={player.time === null ? 'Play the video first' : 'Alt+T'} onClick={stamp}><Icon name="clock" size={13} />Insert time</button>} />
           </div>
@@ -163,6 +164,7 @@ function usePlayer(course: Course, video: CourseVideo | undefined, onVideo: (id:
   const frame = useRef<HTMLIFrameElement>(null);
   const [loaded, setLoaded] = useState(() => (video ? { id: video.id, start: video.watched ? 0 : Math.floor(video.seconds), play: false } : null));
   const [time, setTime] = useState<number | null>(null);
+  const [silent, setSilent] = useState(false);
   const heard = useRef<Heard>({ seconds: 0, duration: 0, video: video?.id ?? '', playlist: [], playing: false });
   const latest = useRef({ course, onVideo });
   latest.current = { course, onVideo };
@@ -174,6 +176,14 @@ function usePlayer(course: Course, video: CourseVideo | undefined, onVideo: (id:
 
   const tell = useCallback((message: object) => frame.current?.contentWindow?.postMessage(JSON.stringify(message), new URL(EMBED).origin), []);
   const saved = useRef(0);
+  const answered = useRef(false);
+  // A page that fails to load says nothing, so silence is the only sign of it.
+  useEffect(() => {
+    answered.current = false;
+    setSilent(false);
+    const timer = setTimeout(() => setSilent(!answered.current), 10_000);
+    return () => clearTimeout(timer);
+  }, [src]);
   const save = useCallback(async () => {
     const { video: id, seconds, duration } = heard.current;
     if (!id || Math.abs(seconds - saved.current) < 1) return;
@@ -185,6 +195,8 @@ function usePlayer(course: Course, video: CourseVideo | undefined, onVideo: (id:
     let last = 0;
     const listener = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow || e.origin !== new URL(EMBED).origin) return;
+      setSilent(false);
+      answered.current = true;
       const said = hear(e.data);
       const before = heard.current;
       const { course: c } = latest.current;
@@ -207,7 +219,7 @@ function usePlayer(course: Course, video: CourseVideo | undefined, onVideo: (id:
   }, [save]);
 
   return {
-    frame, src, time,
+    frame, src, time, silent,
     /** The player answers only once it has been told that somebody listens, so this asks a few times. */
     listen: () => { for (const wait of [0, 300, 1000, 2500]) setTimeout(() => tell({ event: 'listening', id: 1, channel: 'widget' }), wait); },
     open: (id: string, start: number) => {

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { formatDay } from '../../shared/dates.ts';
 import type { LeetProblem, LeetState } from '../../shared/types.ts';
 import { Icon } from '../components/marks.tsx';
 import { NotePanel } from '../components/NotePanel.tsx';
@@ -132,7 +133,7 @@ function Problem({ slug, title, problem, solve, state, siblings }: { slug: strin
         <div className="stack">
           {problem && <p className="facts"><Pill level={problem.difficulty} /><span>{problem.pattern}</span><span>Number {problem.number}</span>{problem.nc150 && <span>NeetCode 150</span>}{problem.blind75 && <span>Blind 75</span>}{problem.premium && <span>Needs LeetCode Premium</span>}</p>}
           <section className="card">
-            <h2>{solve ? `Solved on ${solve.day}` : 'Not solved yet'}</h2>
+            <h2>{solve ? `Solved on ${formatDay(solve.day, { day: 'numeric', month: 'long' })}` : 'Not solved yet'}</h2>
             <p className="muted">{solve ? (solve.byHand ? 'You marked this one yourself.' : 'LeetCode reported this one.') : state.user ? 'Once LeetCode accepts your answer, Cobalt notices at the next sync.' : 'Mark it here once LeetCode accepts your answer, or connect LeetCode and Cobalt notices by itself.'}</p>
             <div className="actions"><button type="button" onClick={() => mark.mutate({ slug, done: !solve })} disabled={Boolean(solve && !solve.byHand)}>{solve ? 'Mark as not solved' : 'Mark as solved'}</button>{!state.user && <a href="#/settings/apps">Connect LeetCode</a>}</div>
           </section>

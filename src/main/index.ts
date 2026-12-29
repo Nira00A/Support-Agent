@@ -106,12 +106,13 @@ else {
 
     const emit = (event: AppEvent) => { if (window && !window.isDestroyed()) window.webContents.send('event', event); };
     const secrets = new Secrets(join(app.getPath('userData'), 'secrets.json'), { available: () => safeStorage.isEncryptionAvailable(), encrypt: (t) => safeStorage.encryptString(t), decrypt: (b) => safeStorage.decryptString(b) });
-    // Tests replace the internet with saved replies. The installed app always uses the real one.
+    // Tests replace the internet with saved replies, and Claude with a stand-in. The installed app always uses the real one.
     const replies = app.isPackaged ? undefined : process.env['COBALT_REPLIES'];
+    const stand = app.isPackaged ? undefined : process.env['COBALT_CLAUDE'];
     const web = fetchSession(mayFetch);
     const fetcher = new Fetcher(replies === undefined ? (url, init) => web.fetch(url, init) : offlineFetch(replies));
     const claude = new ClaudeCode({
-      chosen: () => { try { return session.services.settings.get().claudePath; } catch { return ''; } },
+      chosen: () => { try { return stand ?? session.services.settings.get().claudePath; } catch { return ''; } },
       log: (kind, ok) => { try { const s = session.services; s.db.run('INSERT INTO claude_calls (day, kind, ok) VALUES (?, ?, ?)', s.today.today(), kind, ok ? 1 : 0); } catch { /* The folder closed while Claude was stopping. */ } },
     });
     const session = new Session({

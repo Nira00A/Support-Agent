@@ -1,5 +1,5 @@
-import { chmodSync, copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
-import { delimiter, join, resolve } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { addDays, localDay } from '../../src/shared/dates.ts';
 
 const DAY = 86_400_000;
@@ -36,11 +36,20 @@ export function writeWeb(dir: string): string {
   return dir;
 }
 
-/** Puts the stand-in for Claude Code first on the path, so no test ever spends a real call. */
-export function withFakeClaude(dir: string, env: Record<string, string>): Record<string, string> {
-  mkdirSync(dir, { recursive: true });
-  const script = resolve('tests/fixtures/claude/fake-claude.mjs');
-  if (process.platform === 'win32') writeFileSync(join(dir, 'claude.cmd'), `@node "${script}" %*\r\n`);
-  else { copyFileSync(script, join(dir, 'claude')); chmodSync(join(dir, 'claude'), 0o755); }
-  return { ...env, PATH: `${dir}${delimiter}${env['PATH'] ?? ''}`, FAKE_LOG: join(dir, 'log.jsonl') };
-}
+/** Uses the stand-in for Claude Code, so no test ever spends a real call. */
+export const withFakeClaude = (dir: string, env: Record<string, string>): Record<string, string> => ({ ...env, COBALT_CLAUDE: resolve('tests/fixtures/claude/fake-claude.mjs'), FAKE_LOG: join(dir, 'claude.jsonl') });
+
+/** Speaks the way YouTube's player does: quiet until it is told that somebody listens, then a time every moment. */
+export const PLAYER = `<!doctype html><body>player<script>
+let at = Number(new URLSearchParams(location.search).get('start') || 0), playing = false, heard = false;
+const video = location.pathname.split('/').pop();
+const say = (info) => heard && parent.postMessage(JSON.stringify({ event: 'infoDelivery', info }), '*');
+const all = () => say({ currentTime: at, duration: 600, playerState: playing ? 1 : 2, videoData: { video_id: video }, playlist: ${JSON.stringify(VIDEOS)} });
+addEventListener('message', (e) => {
+  const m = JSON.parse(e.data);
+  if (m.event === 'listening') { heard = true; all(); }
+  if (m.func === 'seekTo') { at = m.args[0]; all(); }
+  if (m.func === 'playVideo') { playing = true; all(); }
+});
+document.body.onclick = () => { playing = !playing; at += 65; all(); };
+</script></body>`;

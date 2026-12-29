@@ -101,6 +101,11 @@ When, and only when, they ask you to create or write problems, questions or exer
     return result;
   }
 
+  removeProblem(id: string): void {
+    this.#s.questions.remove(id);
+    this.#emit({ type: 'changed', what: 'content' });
+  }
+
   #keep(found: readonly unknown[], lesson?: string): { added: string[]; refused: number } {
     const good = found.map((f) => draft.safeParse(f)).filter((r) => r.success).map((r): QuestionDraft => r.data).filter((d) => d.kind !== 'coding' || /\bsubmission\b/.test(d.tests ?? ''));
     const { added } = good.length ? this.#s.questions.add(good, lesson) : { added: [] };

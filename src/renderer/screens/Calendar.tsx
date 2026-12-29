@@ -64,7 +64,7 @@ export function Calendar() {
             {weeks.map((week, row) => {
               const bars = lanes(items, week, order);
               return (
-                <div key={week} className="week" role="group" aria-label={`Week of ${formatDay(week, { day: 'numeric', month: 'long' })}`} style={{ gridTemplateRows: `34px repeat(${Math.max(3, ...bars.map((b) => b.lane + 1))}, 32px) 10px` }}>
+                <div key={week} className="week" role="group" aria-label={`Week of ${formatDay(week, { day: 'numeric', month: 'long' })}`} style={{ gridTemplateRows: `34px repeat(${Math.max(2, ...bars.map((b) => b.lane + 1))}, 32px) 10px` }}>
                   {Array.from({ length: 7 }, (_, i) => addDays(week, i)).map((day, i) => (
                     <button key={day} type="button" className={`day ${day === today ? 'today' : ''} ${day < first || day > last ? 'other' : ''} ${landing && day >= landing.from && day <= landing.to ? 'landing' : ''}`} style={{ gridColumn: i + 1 }} aria-label={`Add an event on ${formatDay(day, { day: 'numeric', month: 'long' })}`} aria-current={day === today ? 'date' : undefined}
                       onClick={() => setEditing(blank(day))} onDragOver={(e) => { if (drag) { e.preventDefault(); if (drag.over !== day) setDrag({ ...drag, over: day }); } }} onDrop={(e) => { e.preventDefault(); drop(day); }}><b>{Number(day.slice(8))}</b></button>

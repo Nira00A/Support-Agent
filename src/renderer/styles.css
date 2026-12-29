@@ -424,7 +424,7 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 
 /* ---------- Courses ---------- */
 .watch { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
-.player { aspect-ratio: 16 / 9; max-height: 66vh; border-radius: 12px; background: var(--panel-2); overflow: hidden; } .player iframe { display: block; width: 100%; height: 100%; border: 0; }
+.player { aspect-ratio: 16 / 9; max-height: 66vh; border-radius: 12px; background: var(--panel-2); overflow: hidden; } .player iframe { color-scheme: light; display: block; width: 100%; height: 100%; border: 0; }
 .now { display: flex; align-items: center; justify-content: space-between; gap: 16px; } .now .actions { flex: none; }
 .watch .note-panel { position: static; height: 420px; }
 .video-list { max-height: calc(100vh - 200px); padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: auto; list-style: none; }
@@ -501,5 +501,5 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 
 /* ---------- Smaller windows ---------- */
 @media (max-width: 1280px) { .top { gap: 20px; } .top nav { gap: 17px; } .level-bar { display: none; } .with-note { grid-template-columns: minmax(0, 1fr) 330px; } .notes { grid-template-columns: minmax(0, 74ch); } .notes > div { grid-column: 1; } .outline { display: none; } .foot-cards { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 1060px) { .with-side, .with-note, .watch { grid-template-columns: minmax(0, 1fr); } .note-panel { position: static; height: 420px; } .side { grid-template-columns: 1fr 1fr; align-items: start; } .top nav { gap: 13px; font-size: 14px; } .streak { display: none; } .brand { font-size: 0; gap: 0; } .page-head { flex-wrap: wrap; } }
+@media (max-width: 1060px) { .with-side, .with-note, .watch { grid-template-columns: minmax(0, 1fr); } .note-panel { position: static; height: 420px; } .side { grid-template-columns: 1fr 1fr; align-items: start; } .top nav { gap: 13px; font-size: 14px; } .streak { display: none; } .top .brand { font-size: 0; gap: 0; } .page-head { flex-wrap: wrap; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

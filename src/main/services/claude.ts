@@ -115,7 +115,9 @@ export class ClaudeCode {
 
   #run(path: string, args: readonly string[], input: string, cwd: string, timeout: number, signal?: AbortSignal, onLine?: (line: string) => void): Promise<{ out: string; err: string }> {
     return new Promise((resolve, reject) => {
-      const child = spawn(path, [...args, ...(args[0] === '-p' ? this.#extra : [])], { cwd, env: cleanEnv(this.#env), shell: false, windowsHide: true, stdio: 'pipe' });
+      // A script is only ever the stand-in that tests use. Windows cannot start one by itself.
+      const [program, first] = path.endsWith('.mjs') ? ['node', [path]] : [path, []];
+      const child = spawn(program, [...first, ...args, ...(args[0] === '-p' ? this.#extra : [])], { cwd, env: cleanEnv(this.#env), shell: false, windowsHide: true, stdio: 'pipe' });
       this.#running.add(child);
       let out = '';
       let err = '';
