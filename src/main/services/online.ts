@@ -143,8 +143,9 @@ export class Online {
     }));
     if (this.signal.aborted) return;
     hackathons.merge(lists.flat());
-    if (this.#p.secrets.has('kaggle')) await this.kaggle();
-    else if (sources.length > 0 && failures === sources.length) throw new Error('No hackathon site could be reached. Check your internet connection.');
+    // Kaggle shows its own error in Connected apps. It must not make the other sites look broken.
+    const kaggle = this.#p.secrets.has('kaggle') && await this.kaggle().then(() => true, () => false);
+    if (!kaggle && sources.length > 0 && failures === sources.length) throw new Error('No hackathon site could be reached. Check your internet connection.');
   }
 
   /** Lists open competitions and marks the ones the owner entered. */
@@ -160,8 +161,9 @@ export class Online {
       for (const c of [...mine, ...open.filter((o) => o.entered)]) if (!hackathons.get(c.listing.id).joined) hackathons.join(c.listing.id, true);
       updates.worked('kaggle');
     } catch (error) {
-      if (!this.signal.aborted) updates.failed('kaggle', error);
-      throw error instanceof HttpError && (error.status === 401 || error.status === 403) ? new Error('Kaggle did not accept that token. Create a new one and paste it whole.') : error;
+      const reason = error instanceof HttpError && (error.status === 401 || error.status === 403) ? new Error('Kaggle did not accept that token. Create a new one and paste it whole.') : error;
+      if (!this.signal.aborted) updates.failed('kaggle', reason);
+      throw reason;
     }
   }
 

@@ -208,6 +208,16 @@ describe('hackathons and Kaggle', () => {
     expect(JSON.stringify(s.calls())).not.toContain('token-1');
   });
 
+  it('counts the update as done when only Kaggle refuses', async () => {
+    const s = start({ fetch: (url) => (url.includes('kaggle') ? new Response('', { status: 401 }) : site(url)) });
+    s.secrets.set('kaggle', 'old-token');
+    await s.online.refresh('hackathons');
+    const { sync } = s.online.hackathonState();
+    expect(sync.error).toBe('');
+    expect(sync.succeededAt).not.toBeNull();
+    expect(s.updates.get('kaggle').error).toMatch(/did not accept/);
+  });
+
   it('explains a refused Kaggle token', async () => {
     const s = start({ fetch: () => new Response('', { status: 401 }) });
     await expect(s.online.kaggle('bad')).rejects.toThrow(/did not accept/);

@@ -113,7 +113,7 @@ function Leet({ settings }: { settings: Settings }) {
   if (!state) return null;
   return (
     <App name="LeetCode" on={Boolean(state.user)} state={state.user ? `Connected as ${state.user}` : 'Not connected'}>
-      <p>Ticks off problems by itself once LeetCode accepts your answer. It checks when you open Cobalt, and at most every 15 minutes.</p>
+      <p>Ticks off problems by itself once LeetCode accepts your answer. It checks when you open Cobalt, and at most every 30 minutes. You can also check by hand.</p>
       {state.user ? <><Synced sync={state.sync} /><p className="hint">{state.hasCookie ? 'Reads your full history with your saved cookie.' : 'Reads the recent answers on your public profile. Add a cookie to read your full history.'}</p></> : null}
       <form className="fields" onSubmit={(e) => { e.preventDefault(); connect.mutate({ user: user.trim(), cookie: cookie.trim() }); }}>
         <label>LeetCode username<input required value={user} autoComplete="off" onChange={(e) => setUser(e.target.value)} /></label>
