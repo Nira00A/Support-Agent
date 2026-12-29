@@ -18,6 +18,8 @@ class PortTransport implements Transport {
   onmessage?: (message: JSONRPCMessage) => void;
   readonly #child: UtilityProcess;
   #rest = '';
+  /** The last thing the helper said about itself, which explains why it stopped. */
+  said = '';
   constructor(child: UtilityProcess) { this.#child = child; }
 
   async start() {
@@ -25,7 +27,7 @@ class PortTransport implements Transport {
       const lines = (this.#rest + String(chunk)).split('\n');
       this.#rest = lines.pop() ?? '';
       for (const line of lines) {
-        // The server's log lines share its output. Anything that is not a message is skipped.
+        if (line.startsWith('helper: ')) { this.said = line.slice(8, 308); continue; }
         try { const message = JSONRPCMessageSchema.safeParse(JSON.parse(line)); if (message.success) this.onmessage?.(message.data); } catch { /* Not a message. */ }
       }
     });
@@ -40,7 +42,9 @@ export const leetSync = async ({ user, cookie, signal }: Parameters<LeetSync>[0]
   const env = Object.fromEntries(PASSED.flatMap((name) => (process.env[name] ? [[name, process.env[name]!]] : [])));
   const child = utilityProcess.fork(join(app.getAppPath(), 'out/main/leetcode-server.js'), [], { serviceName: 'Cobalt LeetCode', stdio: 'ignore', env: { ...env, LEETCODE_SITE: 'global', ...(replies === undefined ? {} : { COBALT_REPLIES: replies }), ...(cookie ? { LEETCODE_SESSION: cookie } : {}) } });
   const client = new Client({ name: 'cobalt', version: '2' });
+  const line = new PortTransport(child);
   let late = false;
+  const why = () => (line.said ? ` It said: ${line.said}` : '');
   const stop = () => child.kill();
   const timer = setTimeout(() => { late = true; stop(); }, LIMIT);
   signal.addEventListener('abort', stop, { once: true });
@@ -51,15 +55,15 @@ export const leetSync = async ({ user, cookie, signal }: Parameters<LeetSync>[0]
     return reply;
   };
   try {
-    await client.connect(new PortTransport(child));
+    await client.connect(line);
     const recent = await ask('get_recent_ac_submissions', { username: user, limit: 20 });
     const found = [...accepted(recent['submissions'], user)];
     if (cookie) found.push(...await history(ask));
     return found.filter((s) => typeof s.titleSlug === 'string' && typeof s.title === 'string');
   } catch (error) {
     if (signal.aborted) throw new Error('Cancelled.');
-    if (late || (error instanceof Error && /timed out/i.test(error.message))) throw new Error('LeetCode took too long to answer.');
-    if (error instanceof Error && /Connection closed/i.test(error.message)) throw new Error('The LeetCode helper stopped. Try again.');
+    if (late || (error instanceof Error && /timed out/i.test(error.message))) throw new Error(`LeetCode took too long to answer.${why()}`);
+    if (error instanceof Error && /Connection closed/i.test(error.message)) throw new Error(`The LeetCode helper stopped. Try again.${why()}`);
     throw error;
   } finally {
     clearTimeout(timer);

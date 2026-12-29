@@ -4,6 +4,11 @@ import { defineConfig } from 'electron-vite';
 import type { Plugin } from 'vite';
 
 const LEETCODE = /leetcode-mcp-server[\\/]build[\\/]index\.js$/;
+const LEFT_OUT: Record<string, string> = {
+  '\0no-web-server': 'export const startStreamableHttpTransport = () => { throw new Error("Not included."); };',
+  // The real one writes straight to a console, which an app on Windows does not have.
+  '\0port-logger': 'import { format } from "node:util"; const say = (...said) => process.parentPort.postMessage(`helper: ${format(...said).split("\\n")[0]}\\n`); export default { info() {}, warn() {}, debug() {}, error: say };',
+};
 
 /** The LeetCode server is written to run from its own folder. This lets it run from inside the app. */
 const leetcodeServer: Plugin = {
@@ -12,10 +17,11 @@ const leetcodeServer: Plugin = {
   resolveId(source, importer) {
     // Its web server is never used, so it is left out. Its requests go through the guard in leetcode-fetch.ts.
     if (source === './transport/streamable-http.js' && importer && LEETCODE.test(importer)) return '\0no-web-server';
+    if (source.endsWith('/utils/logger.js') && importer?.includes('leetcode-mcp-server')) return '\0port-logger';
     if (source === 'cross-fetch') return join(import.meta.dirname, 'src/main/leetcode-fetch.ts');
     return null;
   },
-  load: (id) => (id === '\0no-web-server' ? 'export const startStreamableHttpTransport = () => { throw new Error("Not included."); };' : null),
+  load: (id) => LEFT_OUT[id] ?? null,
   transform(code, id) {
     if (!LEETCODE.test(id)) return null;
     const lookup = 'JSON.parse(readFileSync(packageJSONPath, "utf-8"))';
