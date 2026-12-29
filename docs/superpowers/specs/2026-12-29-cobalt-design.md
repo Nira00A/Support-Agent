@@ -123,6 +123,7 @@ Known irregularities the importer must handle:
 - Quizzes come in two shapes: an object with `questions`, and a bare list. Both
   become one internal shape. Unknown shapes fail the build.
 - 150 lessons have no quiz (section 8).
+- 332 lessons have no directly linked interview question (section 6).
 - Lessons use Mermaid, maths, `figure` blocks and relative images.
 - The inference engineer role has interview cards but no lesson path, so it is
   not offered as a role.
@@ -150,6 +151,8 @@ Everything can be changed later without losing progress.
 **Placement quiz:** 20 questions, four from each of software engineering, maths,
 ML basics, deep learning and LLM basics. Scoring below 3 of 4 in an area adds up
 to five foundation lessons for it. Skipping adds none.
+Questions come from the curriculum's existing quizzes; the software engineering
+ones use its setup lessons.
 
 ### Completing a section
 
@@ -158,7 +161,15 @@ A lesson is complete when all that apply are done:
 - the notes were read to the end
 - its linked exercise passes
 - its quiz scores at least 80%
-- three interview questions linked to it are answered and rated
+- its three interview questions are answered and rated
+
+**Every section gets three interview questions.** The curriculum links questions
+directly to only 210 of its 542 lessons, and 119 of those have three or more. So
+each section uses its linked questions first, then fills up to three from the
+interview topic that matches the lesson. That lesson-to-topic map is a reviewed
+data file in this repository. Setup lessons, which match no interview topic, draw
+on the software development question set. The import fails if any lesson ends up
+with fewer than three.
 
 Nothing is locked. Lessons can be opened in any order, and one can be marked as
 already known, which is recorded separately from completion.
@@ -195,6 +206,11 @@ the other categories until then.
 The 51 exercises run in the app with Pyodide and NumPy, both bundled, so no
 Python install or network is needed. They use the curriculum's own checks. Code
 runs in a worker that is stopped at the exercise's time limit.
+
+Few exercises belong to a lesson on a role path (one on the Applied path). For
+roles whose interviews include coding, the plan therefore adds one exercise a
+week from the role's topics, using the interview share of the time. All 51 can be
+opened at any time.
 
 ## 7. Activity grid and daily log
 
@@ -420,7 +436,8 @@ own name and mark, not Anthropic's.
 ### Tests
 
 - Unit tests for planning, reviews, streaks, dates, ranking and link updates.
-- An importer test over the whole pinned curriculum, so no lesson silently drops.
+- An importer test over the whole pinned curriculum: no lesson silently drops,
+  and every lesson has three interview questions.
 - Every bundled exercise's reference solution must pass its own checks in Pyodide.
 - Migrations tested from each earlier version.
 - Claude, LeetCode and feeds tested with recorded stand-ins, covering signed-out,
