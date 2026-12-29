@@ -25,6 +25,7 @@ class ErrorScreen extends Component<{ children: ReactNode }, { error: Error | nu
 window.cobalt.onClosing(saveAll);
 window.cobalt.onEvent((event) => {
   if (event.type === 'changed') void (event.what === 'content' ? queryClient.invalidateQueries() : refresh());
+  if (event.type === 'update') queryClient.setQueryData(['updates.state', null], event.state);
   if (event.type === 'notice') toast(event.text, event.tone);
 });
 

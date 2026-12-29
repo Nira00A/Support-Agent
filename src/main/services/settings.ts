@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS: Settings = {
   leetcodeUser: '',
   newsOn: true,
   newsSummaries: true,
+  updatesOn: true,
   hackathonsOn: true,
   hackathonIdeas: true,
   claudeNotes: true,

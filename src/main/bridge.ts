@@ -6,6 +6,7 @@ import { API, type Handlers, type Input, type Method, type Reply } from '../shar
 import { writeFileAtomic } from './services/files.ts';
 import { listBackups } from './services/database.ts';
 import { checkEditor, detectEditors, openInEditor } from './services/exercises.ts';
+import type { AppUpdates } from './services/app-updates.ts';
 import type { Secrets } from './services/secrets.ts';
 import type { ClaudeCode } from './services/claude.ts';
 import { YOUTUBE_EMBED } from './protocol.ts';
@@ -13,7 +14,7 @@ import type { Session } from './session.ts';
 
 const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
 
-export function registerBridge({ session, claude, secrets }: { session: Session; claude: ClaudeCode; secrets: Secrets }, getWindow: () => BrowserWindow | null, isTrusted: (sender: WebContents, url: string) => boolean): void {
+export function registerBridge({ session, claude, secrets, updates }: { session: Session; claude: ClaudeCode; secrets: Secrets; updates: AppUpdates }, getWindow: () => BrowserWindow | null, isTrusted: (sender: WebContents, url: string) => boolean): void {
   const s = () => session.services;
   const online = () => session.online;
   const settings = () => s().settings.get();
@@ -27,6 +28,15 @@ export function registerBridge({ session, claude, secrets }: { session: Session;
 
   const handlers: Handlers = {
     'app.info': () => ({ version: app.getVersion(), commit: session.content.index.commit, source: session.content.index.source }),
+    'updates.state': () => updates.state,
+    'updates.check': () => updates.check(),
+    'updates.download': () => updates.download(),
+    'updates.install': () => {
+      if (session.moving) throw new Error('Wait until your data folder has finished moving.');
+      // A new version may change how the database is stored, so there is always a copy from before.
+      if (updates.state.status === 'ready' && session.state.status === 'ready') s().db.backup(new Date(), 'manual');
+      updates.install();
+    },
     'app.openLink': (url) => shell.openExternal(url),
 
     'storage.state': () => session.state,

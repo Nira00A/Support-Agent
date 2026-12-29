@@ -1,7 +1,7 @@
 {
   "name": "cobalt",
   "productName": "Cobalt",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "private": true,
   "description": "A desktop app for AI engineering interview preparation.",
   "main": "out/main/index.js",
@@ -42,6 +42,7 @@
     "d3-force": "^3.0.1",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
     "electron-vite": "^6.0.0",
     "fast-xml-parser": "^5.12.2",
     "katex": "0.16.47",

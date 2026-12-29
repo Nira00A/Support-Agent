@@ -200,6 +200,7 @@ export interface Settings {
   leetcodeUser: string;
   newsOn: boolean;
   newsSummaries: boolean;
+  updatesOn: boolean;
   hackathonsOn: boolean;
   hackathonIdeas: boolean;
   /** What Claude may read in the dock, beyond progress and the plan. */
@@ -286,9 +287,16 @@ export interface ScreenPlace { screen: string; id: string }
 export const PROBLEM_KINDS = ['concept', 'design', 'debug', 'tradeoff', 'estimate', 'coding'] as const;
 export type ProblemKind = (typeof PROBLEM_KINDS)[number];
 
+/** Where a newer Cobalt stands: found, being downloaded, or ready to install. */
+export interface UpdateState {
+  status: 'unsupported' | 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'error';
+  current: string; version: string; percent: number; message: string; checkedAt: string | null;
+}
+
 /** Things the main process tells the interface about. */
 export type AppEvent =
   | { type: 'changed'; what: 'data' | 'content' }
   | { type: 'chat'; chat: string; delta: string }
   | { type: 'chat-tool'; chat: string; text: string }
+  | { type: 'update'; state: UpdateState }
   | { type: 'notice'; text: string; tone: 'info' | 'error' };

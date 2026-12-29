@@ -8,3 +8,4 @@ playwright-report/
 .superpowers/
 *.log
 installed-*.png
+dist-old/

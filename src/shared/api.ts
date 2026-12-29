@@ -5,7 +5,7 @@ import {
   type ExerciseMeta, type ImportResult, type LessonMeta, type LessonProgress, type MapStage, type MoveCheck, type Platform, type Question, type QuizQuestion,
   type QuizResult, type Rating, type SearchHit, type Settings, type StorageState, type TodayView, type TopicStrength, PROBLEM_KINDS, ITEM_KINDS,
   type AppEvent, type Article, type CalendarItem, type ChatMessage, type ChatSummary, type ClaudeStatus, type Course, type Edition, type Focus, type Hackathon,
-  type LeetProblem, type LeetState, type NewsState, type Note, type NoteGraph, type NoteSaved, type NoteSummary, type OwnEvent, type Playlist, type SourceState, type SyncState,
+  type LeetProblem, type LeetState, type NewsState, type Note, type NoteGraph, type NoteSaved, type NoteSummary, type OwnEvent, type Playlist, type SourceState, type SyncState, type UpdateState,
 } from './types.ts';
 
 const none = z.undefined();
@@ -41,6 +41,10 @@ const customMap = z.object({
 /** Every call the interface can make. The main process checks each input against this list. */
 export const API = {
   'app.info': none,
+  'updates.state': none,
+  'updates.check': none,
+  'updates.download': none,
+  'updates.install': none,
   'app.openLink': z.url({ protocol: /^https?$/ }).max(4000),
 
   'storage.state': none,
@@ -57,7 +61,7 @@ export const API = {
   'settings.get': none,
   'settings.update': z.object({
     onboarded: z.boolean(), role: id, maxLevel: level, interviewOn: day.nullable(), minutesPerDay: z.int().min(10).max(960), theme: z.enum(['dark', 'light']),
-    editor: text(1000), claudePath: z.literal(''), foundations: z.array(id).max(100), leetcodeInPlan: z.boolean(), newsOn: z.boolean(), newsSummaries: z.boolean(),
+    editor: text(1000), claudePath: z.literal(''), foundations: z.array(id).max(100), leetcodeInPlan: z.boolean(), newsOn: z.boolean(), newsSummaries: z.boolean(), updatesOn: z.boolean(),
     hackathonsOn: z.boolean(), hackathonIdeas: z.boolean(), claudeNotes: z.boolean(), claudeJobs: z.boolean(), claudeTold: z.boolean(),
   }).partial(),
 
@@ -197,6 +201,10 @@ export interface ExerciseView extends ExerciseMeta { passed: boolean; problem: s
 
 export interface Results {
   'app.info': { version: string; commit: string; source: string };
+  'updates.state': UpdateState;
+  'updates.check': UpdateState;
+  'updates.download': UpdateState;
+  'updates.install': void;
   'app.openLink': void;
 
   'storage.state': StorageState;

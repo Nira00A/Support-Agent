@@ -233,3 +233,29 @@ test('without internet the app opens and says what it could not do', async ({ co
   await go(page, `#/lesson/${RAG}`);
   await expect(page.locator('.figure').first()).toBeVisible();
 });
+
+test('updates: found on opening, downloaded, and installed after saving', async ({ cobalt }) => {
+  cobalt.env['COBALT_UPDATE'] = '9.0.0';
+  const { app, page } = await cobalt.start();
+  await expect(page.getByRole('button', { name: 'Update', exact: true })).toBeVisible();
+  await go(page, '#/settings');
+  await expect(page.getByText('Version 9.0.0 is out.')).toBeVisible();
+  await page.getByRole('button', { name: 'Download update' }).click();
+  await expect(page.getByText('Version 9.0.0 is downloaded and ready.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Restart to update' })).toBeVisible();
+  await page.screenshot({ path: 'test-results/updates.png' });
+  const closed = app.waitForEvent('close');
+  await page.getByRole('button', { name: 'Restart and update' }).click();
+  await closed;
+  expect(readdirSync(join(cobalt.data, 'backups')).some((f) => f.includes('manual'))).toBe(true);
+});
+
+test('updates: checking by hand, and switching the check off', async ({ cobalt }) => {
+  cobalt.env['COBALT_UPDATE'] = '';
+  const { page } = await cobalt.start();
+  await go(page, '#/settings');
+  await page.getByRole('button', { name: 'Check for updates' }).click();
+  await expect(page.getByText('This is the newest version.')).toBeVisible();
+  await page.getByRole('checkbox', { name: /Look for updates by itself/ }).or(page.getByRole('switch', { name: /Look for updates by itself/ })).first().click();
+  await expect.poll(() => page.evaluate(async () => { const s = await window.cobalt.call('settings.get', undefined); return s.ok && (s.value as { updatesOn: boolean }).updatesOn; })).toBe(false);
+});

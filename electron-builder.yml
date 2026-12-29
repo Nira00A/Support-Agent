@@ -3,8 +3,11 @@ productName: Cobalt
 copyright: Curriculum by Rohit Ghumare and contributors, MIT licence
 directories:
   output: dist
-# The app never looks for updates by itself.
-publish: null
+# Where the installed app looks for newer versions. The Build workflow publishes them.
+publish:
+  provider: github
+  owner: Nira00A
+  repo: Support-Agent
 files:
   - out/**
   - package.json

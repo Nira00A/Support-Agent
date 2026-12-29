@@ -42,6 +42,7 @@ export function TopBar({ screen, id }: { screen: string; id: string }) {
         <span className="ink" aria-hidden="true" />
       </nav>
       <div className="top-end">
+        <UpdateButton />
         {today && <LevelBar today={today} />}
         <Bell today={today ?? undefined} />
         <button type="button" className="icon-button" aria-label="Search" title="Search (Ctrl+K)" onClick={() => setSearching(true)}><Icon name="search" /></button>
@@ -50,6 +51,17 @@ export function TopBar({ screen, id }: { screen: string; id: string }) {
       {searching && <Search onClose={() => setSearching(false)} />}
     </header>
   );
+}
+
+/** Shows only when there is a newer Cobalt. One press downloads it, the next restarts into it. */
+function UpdateButton() {
+  const { data: state } = useCall('updates.state');
+  const download = useAction('updates.download');
+  const install = useAction('updates.install');
+  if (state?.status === 'available') return <button type="button" className="update" title={state.message || `Download Cobalt ${state.version}`} onClick={() => download.mutate(undefined)}>{state.message ? 'Try update again' : 'Update'}</button>;
+  if (state?.status === 'downloading') return <button type="button" className="update" disabled>Downloading {state.percent}%</button>;
+  if (state?.status === 'ready') return <button type="button" className="update" title={`Closes Cobalt, installs ${state.version} and opens it again`} disabled={install.isPending} onClick={() => install.mutate(undefined)}>Restart to update</button>;
+  return null;
 }
 
 let lastClick = { x: 0, y: 0 };

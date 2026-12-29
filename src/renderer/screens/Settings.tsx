@@ -51,12 +51,43 @@ function General({ settings, changePlan, onQuiz }: { settings: Settings; changeP
         <p className="hint">Animations follow the Windows setting "Animation effects".</p>
       </section>
       <DataFolder />
+      <Updates settings={settings} />
       <section>
         <h2>About</h2>
-        <p>Cobalt {info?.version}. Everything you do is kept on this PC. News, hackathons, LeetCode, YouTube and Claude use the internet, and <a href="#/settings/apps">Connected apps</a> shows and switches off each one.</p>
+        <p>Cobalt {info?.version}. Everything you do is kept on this PC. News, hackathons, LeetCode, YouTube, Claude and updates use the internet, and <a href="#/settings/apps">Connected apps</a> shows and switches off each one.</p>
         <p>Lessons, quizzes and most questions come from <button type="button" className="link" onClick={() => openLink(info!.source)}>AI Engineering from Scratch</button> by Rohit Ghumare, under the MIT licence. Curriculum version <code>{info?.commit.slice(0, 7)}</code>. LeetCode lists come from <button type="button" className="link" onClick={() => openLink('https://github.com/neetcode-gh/leetcode')}>NeetCode</button>, also MIT.</p>
       </section>
     </>
+  );
+}
+
+function Updates({ settings }: { settings: Settings }) {
+  const { data: state } = useCall('updates.state');
+  const update = useAction('settings.update');
+  const check = useAction('updates.check');
+  const download = useAction('updates.download');
+  const install = useAction('updates.install');
+  if (!state) return null;
+  const { status, version } = state;
+  const said = {
+    unsupported: 'Updates work in the installed app only.', idle: 'Not checked yet.', checking: 'Looking for a newer version.', current: 'This is the newest version.',
+    available: `Version ${version} is out.`, downloading: `Downloading version ${version}, ${state.percent}%.`, ready: `Version ${version} is downloaded and ready.`, error: 'The check did not work.',
+  }[status];
+  return (
+    <section>
+      <h2>Updates</h2>
+      <p role="status">You have version {state.current}. {said}</p>
+      {state.message && <p className="notice">{state.message}</p>}
+      {status === 'downloading' && <progress aria-label="Download" max={100} value={state.percent} />}
+      {status === 'ready' && <p className="hint">Cobalt saves a backup, closes, installs and opens again by itself.</p>}
+      <div className="actions">
+        {status === 'ready' ? <button type="button" className="primary" disabled={install.isPending} onClick={() => install.mutate(undefined)}>Restart and update</button>
+          : status === 'available' || status === 'downloading' ? <button type="button" className="primary" disabled={status === 'downloading'} onClick={() => download.mutate(undefined)}>Download update</button>
+            : <button type="button" disabled={status === 'checking' || status === 'unsupported'} onClick={() => check.mutate(undefined)}>Check for updates</button>}
+        {state.checkedAt && <span className="muted">Checked {ago(state.checkedAt)}</span>}
+      </div>
+      <Switch label="Look for updates by itself" hint="When you open Cobalt, and every few hours after that. It never downloads without asking." on={settings.updatesOn} onChange={(updatesOn) => update.mutate({ updatesOn })} />
+    </section>
   );
 }
 

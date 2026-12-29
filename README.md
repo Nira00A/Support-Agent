@@ -7,14 +7,22 @@ job applications in one place. It works offline, and your data stays on your PC.
 
 ## Install
 
-1. Sign in to GitHub, open the latest successful run under **Actions > Build**,
-   and download `Cobalt-Setup` from the foot of that page. GitHub keeps it for
-   90 days; after that, run the workflow again.
-2. Unzip it and run the installer.
+1. Download `Cobalt-Setup` from the
+   [latest release](https://github.com/Nira00A/Support-Agent/releases/latest).
+2. Run it.
 3. Windows shows a SmartScreen warning because the installer is not signed.
    Choose **More info**, then **Run anyway**.
 
-To update, run a newer installer. Your progress is kept.
+## Update
+
+Cobalt looks for a newer version when you open it and shows an **Update** button
+at the top. Press it to download, then **Restart to update**. You can also use
+**Settings > Updates**, or switch the check off there. A backup is saved first and
+your progress is kept. The installer is not signed, so updates rely on GitHub's
+secure connection and the checksum published with each release.
+
+Every push to the default branch that passes the Windows build becomes a release.
+Put `[skip ci]` in the commit message to push without one.
 
 ## What is in it
 

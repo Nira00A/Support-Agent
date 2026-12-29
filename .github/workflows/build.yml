@@ -39,13 +39,17 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm run content
-      - run: npm run dist
-      - name: Install silently, open the app, then uninstall
+      # Every build has a higher number than the one before, which is how the app knows it is newer.
+      - run: npm run dist -- -c.extraMetadata.version=2.1.${{ github.run_number }}
+      - run: npx electron-builder --win nsis --publish never -c.extraMetadata.version=2.0.999 -c.directories.output=dist-old
+      - name: Install an older version, let it update itself, check the result, then uninstall
         shell: pwsh
         run: |
-          $setup = (Get-ChildItem dist/Cobalt-Setup-*.exe)[0].FullName
+          $setup = (Get-ChildItem dist-old/Cobalt-Setup-*.exe)[0].FullName
           $target = "$env:RUNNER_TEMP\CobaltApp"
           Start-Process $setup -ArgumentList '/S', "/D=$target" -Wait
+          node tools/check-update.ts "$target\Cobalt.exe" dist "2.1.${{ github.run_number }}"
+          if ($LASTEXITCODE) { exit 1 }
           node tools/check-installed.ts "$target\Cobalt.exe"
           if ($LASTEXITCODE) { exit 1 }
           Start-Process "$target\Uninstall Cobalt.exe" -ArgumentList '/S', "_?=$target" -Wait
@@ -53,8 +57,33 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: Cobalt-Setup
-          path: dist/Cobalt-Setup-*.exe
+          path: |
+            dist/Cobalt-Setup-*.exe
+            dist/Cobalt-Setup-*.exe.blockmap
+            dist/latest.yml
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: screenshots, path: installed-*.png }
+
+  # Only a build that passed everything reaches the installed apps.
+  release:
+    needs: [test, installer]
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with: { name: Cobalt-Setup, path: dist }
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v2.1.${{ github.run_number }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then echo "$TAG is already out."; exit 0; fi
+          printf '%s\n' "${MESSAGE%%$'\n'*}" > notes.txt
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Cobalt ${TAG#v}" --notes-file notes.txt --latest

@@ -4,6 +4,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, screen, shell }
 import { registerBridge } from './bridge.ts';
 import { offlineFetch } from './offline.ts';
 import { blockNetwork, fetchSession, isYouTubePage, registerScheme, serveFiles, YOUTUBE_EMBED } from './protocol.ts';
+import { AppUpdates } from './services/app-updates.ts';
 import { ClaudeCode } from './services/claude.ts';
 import { ContentStore } from './services/content.ts';
 import { Fetcher, mayFetch } from './services/fetcher.ts';
@@ -16,6 +17,8 @@ const devServer = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_UR
 const home = devServer ?? 'cobalt://app/index.html';
 const resources = app.isPackaged ? process.resourcesPath : join(import.meta.dirname, '..', '..', 'resources');
 let window: BrowserWindow | null = null;
+/** Runs the installer in place of a plain exit, once the window has saved and closed. */
+let installOnExit: (() => void) | null = null;
 
 const isAppUrl = (url: string) => (devServer ? url.startsWith(devServer) : url.startsWith('cobalt://app/'));
 
@@ -29,7 +32,7 @@ function log(kind: string, error: unknown): void {
   } catch { /* Logging must never stop the app. */ }
 }
 
-function createWindow(session: Session): void {
+function createWindow(session: Session, updates: AppUpdates): void {
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
   window = new BrowserWindow({
     width: Math.min(1440, width), height: Math.min(920, height), minWidth: 1024, minHeight: 640,
@@ -40,8 +43,9 @@ function createWindow(session: Session): void {
   finishSavingBeforeClose(window, session);
   window.on('closed', () => { window = null; });
   // Opening the app and coming back to it are the two moments when an update may be due.
-  window.on('focus', () => session.refresh());
-  window.webContents.once('did-finish-load', () => session.refresh());
+  const lookAround = () => { session.refresh(); void updates.checkIfDue(); };
+  window.on('focus', lookAround);
+  window.webContents.once('did-finish-load', lookAround);
   void window.loadURL(home);
 }
 
@@ -58,6 +62,7 @@ function finishSavingBeforeClose(target: BrowserWindow, session: Session): void 
     const finish = (close: boolean) => {
       clearTimeout(timer);
       ipcMain.off('closing-done', answer);
+      if (!close) installOnExit = null;
       if (close && !target.isDestroyed()) target.destroy();
     };
     ipcMain.on('closing-done', answer);
@@ -96,9 +101,9 @@ else {
     });
   });
 
-  app.on('window-all-closed', () => app.quit());
+  app.on('window-all-closed', () => { if (installOnExit) installOnExit(); else app.quit(); });
 
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
     app.setAppUserModelId('com.cobalt.app');
     if (app.isPackaged) Menu.setApplicationMenu(null);
     blockNetwork(devServer);
@@ -123,8 +128,18 @@ else {
     });
     session.start();
     app.on('will-quit', () => session.close());
-    registerBridge({ session, claude, secrets }, () => window, (sender, url) => sender === window?.webContents && isAppUrl(url));
-    createWindow(session);
+    const pretend = app.isPackaged ? undefined : process.env['COBALT_UPDATE'];
+    const engine = app.isPackaged && process.platform === 'win32' ? (await import('./update-engine.ts')).githubEngine()
+      : pretend !== undefined ? (await import('./update-engine.ts')).pretendEngine(pretend, () => app.quit()) : null;
+    const updates = new AppUpdates({
+      version: app.getVersion(),
+      // The window saves and closes first, so the installer never has to stop a running app.
+      engine: engine && { ...engine, install: () => { installOnExit = () => { session.close(); engine.install(); setTimeout(() => app.quit(), 5000); }; window?.close(); } },
+      allowed: () => { try { return session.services.settings.get().updatesOn; } catch { return false; } },
+      now: () => new Date(), emit: (state) => emit({ type: 'update', state }),
+    });
+    registerBridge({ session, claude, secrets, updates }, () => window, (sender, url) => sender === window?.webContents && isAppUrl(url));
+    createWindow(session, updates);
   }).catch((error: unknown) => {
     log('start', error);
     dialog.showErrorBox('Cobalt could not start', `${error instanceof Error ? error.message : String(error)}\n\nDetails are in ${join(app.getPath('userData'), 'errors.log')}`);
