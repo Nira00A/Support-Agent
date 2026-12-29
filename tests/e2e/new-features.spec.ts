@@ -116,7 +116,7 @@ test('LeetCode: connect, see what is solved, and plan a review', async ({ cobalt
   await page.getByRole('button', { name: 'Connect LeetCode' }).click();
   await expect(page.getByText('Connected as sample-user')).toBeVisible();
   // Waits for the helper to finish, and shows its own words if it could not.
-  await expect.poll(async () => { const s = await page.evaluate(() => window.cobalt.call('leetcode.state', undefined)); const sync = s.ok ? (s.value as LeetState).sync : null; return sync ? sync.error || Boolean(sync.succeededAt) : s; }, { timeout: 60_000 }).not.toBe(false);
+  await expect.poll(async () => { const s = await page.evaluate(() => window.cobalt.call('leetcode.state', undefined)); const sync = s.ok ? (s.value as LeetState).sync : null; return sync ? sync.error || Boolean(sync.succeededAt) : s; }, { timeout: 60_000 }).toBe(true);
   await expect(page.getByText('Updated just now.').first()).toBeVisible();
   await go(page, '#/leetcode');
   await expect(page.getByText('2 of 150 solved in NeetCode 150')).toBeVisible({ timeout: 20_000 });
