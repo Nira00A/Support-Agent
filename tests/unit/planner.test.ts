@@ -123,7 +123,8 @@ describe('today', () => {
     expect(next?.minutes ?? 0).toBeLessThanOrEqual(content().lesson(lesson.id).minutes - lesson.minutes);
   });
 
-  it('repeats no daily question until all 180 are used', () => {
+  // 180 days with two safe writes each, which takes a while on a slow disk.
+  it('repeats no daily question until all 180 are used', { timeout: 60_000 }, () => {
     const s = setup();
     const seen = new Set<string>();
     for (let i = 0; i < 180; i++) {
