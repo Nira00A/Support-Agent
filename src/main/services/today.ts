@@ -1,0 +1,171 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { daysBetween, localDay, type Day } from '../../shared/dates.ts';
+import type { PlanItem, QuestionMeta, Settings, TodayView } from '../../shared/types.ts';
+import type { Activity, Clock } from './activity.ts';
+import type { Applications } from './applications.ts';
+import type { ContentStore } from './content.ts';
+import type { Db } from './database.ts';
+import { writeFileAtomic } from './files.ts';
+import type { Learning } from './learning.ts';
+import { forecast, planDay, type PlanInput } from './planner.ts';
+import type { SettingsStore } from './settings.ts';
+
+const FINISHING_MINUTES = 15;
+
+interface StoredPlan { items: PlanItem[]; ticked: string[] }
+
+export class Today {
+  readonly #db: Db;
+  readonly #content: ContentStore;
+  readonly #settings: SettingsStore;
+  readonly #activity: Activity;
+  readonly #learning: Learning;
+  readonly #applications: Applications;
+  readonly #now: Clock;
+
+  constructor(parts: { db: Db; content: ContentStore; settings: SettingsStore; activity: Activity; learning: Learning; applications: Applications; now: Clock }) {
+    this.#db = parts.db;
+    this.#content = parts.content;
+    this.#settings = parts.settings;
+    this.#activity = parts.activity;
+    this.#learning = parts.learning;
+    this.#applications = parts.applications;
+    this.#now = parts.now;
+  }
+
+  get(): TodayView {
+    const day = localDay(this.#now());
+    const settings = this.#settings.get();
+    const input = this.#input(day, settings);
+    const plan = this.#plan(day, input);
+    const events = this.#activity.day(day);
+    const did = (kinds: string[], ref: string) => events.some((e) => kinds.includes(e.kind) && e.ref === ref);
+    const { questions: _, ...outlook } = forecast(input);
+    return {
+      day,
+      daysLeft: settings.interviewOn ? daysBetween(day, settings.interviewOn) : null,
+      streak: this.#activity.streak(day),
+      points: events.reduce((sum, e) => sum + e.points, 0),
+      items: plan.items.map((item) => ({
+        ...item,
+        done: item.kind === 'lesson'
+          ? plan.ticked.includes(item.id) || did(['lesson-read', 'lesson-completed'], item.id)
+          : did(['question-answered', 'daily-question'], item.id),
+      })),
+      forecast: outlook,
+      nextSteps: this.#applications.dueSteps(day),
+      log: this.readLog(day),
+    };
+  }
+
+  /** Marks a lesson's share as done for today, since long lessons span several days. */
+  tick(lessonId: string, done: boolean): void {
+    const day = localDay(this.#now());
+    const plan = this.#stored(day);
+    if (!plan) return;
+    const ticked = plan.ticked.filter((id) => id !== lessonId);
+    this.#save(day, { ...plan, ticked: done ? [...ticked, lessonId] : ticked });
+  }
+
+  /** Forgets today's plan, so the next look builds one from the new settings. */
+  replan(): void { this.#db.run('DELETE FROM day_plans WHERE day = ?', localDay(this.#now())); }
+
+  isTodaysQuestion(id: string): boolean { return this.#dailyQuestion(localDay(this.#now()))?.id === id; }
+
+  readLog(day: Day): string {
+    const file = this.#logFile(day);
+    return existsSync(file) ? readFileSync(file, 'utf8') : '';
+  }
+
+  writeLog(day: Day, text: string): void {
+    writeFileAtomic(this.#logFile(day), text);
+    if (text.trim() && day === localDay(this.#now())) this.#activity.record('daily-log', day, 'Daily log');
+  }
+
+  #logFile(day: Day) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('Invalid day.');
+    return join(this.#db.dir, 'daily', `${day}.md`);
+  }
+
+  #plan(day: Day, input: PlanInput): StoredPlan {
+    const stored = this.#stored(day);
+    if (stored) return stored;
+    const plan = { items: planDay(input), ticked: [] };
+    this.#save(day, plan);
+    return plan;
+  }
+
+  #stored(day: Day): StoredPlan | null {
+    const row = this.#db.get<{ plan: string }>('SELECT plan FROM day_plans WHERE day = ?', day);
+    return row ? JSON.parse(row.plan) as StoredPlan : null;
+  }
+
+  #save(day: Day, plan: StoredPlan) {
+    this.#db.run('INSERT INTO day_plans VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET plan = excluded.plan', day, JSON.stringify(plan));
+  }
+
+  #input(day: Day, settings: Settings): PlanInput {
+    const levels = this.#learning.map(settings).flatMap((s) => s.levels).filter((l) => l.status === 'current' || l.status === 'open');
+    const spent = this.#minutesSpent(day);
+    const lessons = levels.map(({ lesson, stars }) => ({
+      id: lesson.id, title: lesson.title,
+      minutes: stars.notes ? FINISHING_MINUTES : Math.max(FINISHING_MINUTES, lesson.minutes - (spent.get(lesson.id) ?? 0)),
+    }));
+    const brief = (id: string) => { const q = this.#content.question(id); return { id: q.id, title: q.title, minutes: q.minutes }; };
+    const daily = this.#dailyQuestion(day);
+    return {
+      day, interviewOn: settings.interviewOn, minutesPerDay: settings.minutesPerDay, lessons,
+      reviews: this.#learning.dueReviews(day).map(brief),
+      questions: this.#openQuestions(settings, levels[0]?.lesson.id),
+      daily: daily ? { id: daily.id, title: daily.title } : null,
+    };
+  }
+
+  /** Minutes already given to each lesson on earlier days, counting only days it was ticked off. */
+  #minutesSpent(before: Day): Map<string, number> {
+    const spent = new Map<string, number>();
+    for (const row of this.#db.all<{ plan: string }>('SELECT plan FROM day_plans WHERE day < ?', before)) {
+      const { items, ticked } = JSON.parse(row.plan) as StoredPlan;
+      for (const item of items) if (item.kind === 'lesson' && ticked.includes(item.id)) spent.set(item.id, (spent.get(item.id) ?? 0) + item.minutes);
+    }
+    return spent;
+  }
+
+  /** The current lesson's questions, then the role's, easiest first and alternating between topics. */
+  #openQuestions(settings: Settings, currentLesson: string | undefined): QuestionMeta[] {
+    const rated = this.#learning.ratings();
+    const open = this.#content.index.questions.filter((q) => q.topic !== 'scenarios' && q.kind !== 'daily' && !(q.id in rated) && q.level <= settings.maxLevel);
+    const first = currentLesson ? this.#content.sectionQuestions(currentLesson) : [];
+    const lead = first.map((id) => open.find((q) => q.id === id)).filter((q) => q !== undefined);
+    const topics = this.#content.role(settings.role).topics;
+    const seen = new Map<string, number>();
+    const rest = open
+      .filter((q) => q.roles.includes(settings.role) && !first.includes(q.id))
+      .sort((a, b) => a.level - b.level || topics.indexOf(a.topic) - topics.indexOf(b.topic))
+      .map((q) => {
+        const key = `${q.level}/${q.topic}`;
+        const turn = seen.get(key) ?? 0;
+        seen.set(key, turn + 1);
+        return { q, turn };
+      })
+      .sort((a, b) => a.q.level - b.q.level || a.turn - b.turn || topics.indexOf(a.q.topic) - topics.indexOf(b.q.topic))
+      .map(({ q }) => q);
+    return [...lead, ...rest];
+  }
+
+  #dailyQuestion(day: Day): QuestionMeta | undefined {
+    const saved = this.#db.get<{ question_id: string }>('SELECT question_id FROM daily_questions WHERE day = ?', day);
+    const found = saved && this.#content.findQuestion(saved.question_id);
+    if (found) return found;
+    const all = this.#content.dailyQuestions();
+    if (all.length === 0) return undefined;
+    // Within one round of the full set, nothing repeats.
+    const count = this.#db.get<{ n: number }>('SELECT COUNT(*) AS n FROM daily_questions')!.n;
+    const thisRound = new Set(this.#db.all<{ question_id: string }>('SELECT question_id FROM daily_questions ORDER BY day DESC LIMIT ?', count % all.length).map((r) => r.question_id));
+    const pool = all.filter((q) => !thisRound.has(q.id));
+    const pick = pool[Math.floor(Math.random() * pool.length)] ?? all[0]!;
+    this.#db.run('INSERT INTO daily_questions VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET question_id = excluded.question_id', day, pick.id);
+    return pick;
+  }
+}

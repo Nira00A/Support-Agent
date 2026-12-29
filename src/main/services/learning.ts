@@ -1,0 +1,172 @@
+import { addDays, localDay, type Day } from '../../shared/dates.ts';
+import { QUIZ_PASS, REVIEW_STEPS } from '../../shared/scoring.ts';
+import type { LessonProgress, MapStage, QuizResult, Rating, Settings, TopicStrength } from '../../shared/types.ts';
+import type { Activity, Clock } from './activity.ts';
+import { DEV_TOPIC, type ContentStore } from './content.ts';
+import type { Db } from './database.ts';
+
+const STRENGTH_WINDOW = 20;
+const STRENGTH_MINIMUM = 5;
+
+interface LessonRow { id: string; read_at: string | null; completed_at: string | null; known: number }
+
+export class Learning {
+  readonly #db: Db;
+  readonly #content: ContentStore;
+  readonly #activity: Activity;
+  readonly #now: Clock;
+
+  constructor(db: Db, content: ContentStore, activity: Activity, now: Clock) {
+    this.#db = db;
+    this.#content = content;
+    this.#activity = activity;
+    this.#now = now;
+  }
+
+  progress(lessonId: string): LessonProgress {
+    return this.allProgress([lessonId]).get(lessonId)!;
+  }
+
+  /** Reads everything in three queries, because the map asks for many lessons at once. */
+  allProgress(lessonIds: readonly string[]): Map<string, LessonProgress> {
+    const rows = new Map(this.#db.all<LessonRow>('SELECT id, read_at, completed_at, known FROM lessons').map((r) => [r.id, r]));
+    const best = new Map(this.#db.all<{ lesson_id: string; score: number; total: number }>(
+      `SELECT lesson_id, score, total FROM (
+         SELECT *, ROW_NUMBER() OVER (PARTITION BY lesson_id ORDER BY 1.0 * score / total DESC, id DESC) AS place FROM quiz_attempts
+       ) WHERE place = 1`).map((r) => [r.lesson_id, r]));
+    const answered = new Set(this.#db.all<{ question_id: string }>('SELECT DISTINCT question_id FROM answers').map((r) => r.question_id));
+    return new Map(lessonIds.map((id) => {
+      const row = rows.get(id);
+      const quiz = best.get(id);
+      return [id, {
+        read: Boolean(row?.read_at),
+        known: Boolean(row?.known),
+        completed: Boolean(row?.completed_at),
+        bestQuiz: quiz ? { score: quiz.score, total: quiz.total } : null,
+        answered: this.#content.sectionQuestions(id).filter((q) => answered.has(q)),
+      }];
+    }));
+  }
+
+  markRead(lessonId: string): LessonProgress {
+    const lesson = this.#content.lesson(lessonId);
+    this.#db.tx(() => {
+      this.#db.run(
+        `INSERT INTO lessons (id, title, read_at) VALUES (?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET read_at = COALESCE(read_at, excluded.read_at), title = excluded.title`,
+        lesson.id, lesson.title, this.#now().toISOString());
+      this.#activity.record('lesson-read', lesson.id, lesson.title);
+      this.#completeIfDone(lesson.id);
+    });
+    return this.progress(lessonId);
+  }
+
+  setKnown(lessonId: string, known: boolean): void {
+    const lesson = this.#content.lesson(lessonId);
+    this.#db.run('INSERT INTO lessons (id, title, known) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET known = excluded.known', lesson.id, lesson.title, known ? 1 : 0);
+  }
+
+  submitQuiz(lessonId: string, answers: readonly number[]): QuizResult {
+    const lesson = this.#content.lesson(lessonId);
+    const quiz = this.#content.quiz(lessonId);
+    if (!quiz) throw new Error('This lesson has no quiz.');
+    if (answers.length !== quiz.length) throw new Error('Answer every question first.');
+    const score = quiz.filter((q, i) => q.correct === answers[i]).length;
+    const passed = score / quiz.length >= QUIZ_PASS;
+    return this.#db.tx(() => {
+      this.#db.run('INSERT INTO quiz_attempts (lesson_id, at, score, total) VALUES (?, ?, ?, ?)', lessonId, this.#now().toISOString(), score, quiz.length);
+      if (passed) this.#activity.record('quiz-passed', lesson.id, `Quiz: ${lesson.title}`);
+      return { score, total: quiz.length, passed, completed: this.#completeIfDone(lesson.id) };
+    });
+  }
+
+  answerQuestion(questionId: string, rating: Rating, text: string, kind: 'question-answered' | 'daily-question' = 'question-answered'): void {
+    const question = this.#content.question(questionId);
+    this.#db.tx(() => {
+      this.#db.run('INSERT INTO answers (question_id, topic, at, rating, text) VALUES (?, ?, ?, ?, ?)', question.id, question.topic, this.#now().toISOString(), rating, text);
+      this.#schedule(question.id, rating);
+      this.#activity.record(kind, question.id, question.title);
+      for (const [lessonId, ids] of Object.entries(this.#content.index.sections)) if (ids.includes(question.id)) this.#completeIfDone(lessonId);
+    });
+  }
+
+  lastAnswer(questionId: string): { rating: Rating; text: string; at: string } | null {
+    return this.#db.get<{ rating: Rating; text: string; at: string }>('SELECT rating, text, at FROM answers WHERE question_id = ? ORDER BY id DESC LIMIT 1', questionId) ?? null;
+  }
+
+  ratings(): Record<string, Rating> {
+    const rows = this.#db.all<{ question_id: string; rating: Rating }>('SELECT question_id, rating FROM answers WHERE id IN (SELECT MAX(id) FROM answers GROUP BY question_id)');
+    return Object.fromEntries(rows.map((r) => [r.question_id, r.rating]));
+  }
+
+  dueReviews(day: Day): string[] {
+    return this.#db.all<{ question_id: string }>('SELECT question_id FROM reviews WHERE retired = 0 AND due_day <= ? ORDER BY due_day, question_id', day)
+      .map((r) => r.question_id).filter((id) => this.#content.findQuestion(id));
+  }
+
+  /** The role's path as a level map, led by any foundation lessons from the placement quiz. */
+  map(settings: Settings): MapStage[] {
+    const role = this.#content.role(settings.role);
+    const inRole = new Set(role.stages.flatMap((s) => s.lessons));
+    const foundations = settings.foundations.filter((id) => !inRole.has(id) && this.#content.findLesson(id));
+    const stages = [
+      ...(foundations.length ? [{ title: 'Foundations', outcome: 'Close the gaps from your placement quiz.', lessons: foundations }] : []),
+      ...role.stages,
+    ];
+    const all = this.allProgress(stages.flatMap((s) => s.lessons));
+    let order = 0;
+    let currentFound = false;
+    return stages.map((stage) => ({
+      title: stage.title,
+      outcome: stage.outcome,
+      levels: stage.lessons.map((id) => {
+        const lesson = this.#content.lesson(id);
+        const p = all.get(id)!;
+        const finished = p.completed || p.known;
+        const isCurrent = !finished && !currentFound;
+        if (isCurrent) currentFound = true;
+        return {
+          lesson,
+          order: ++order,
+          stars: { notes: p.read, quiz: lesson.hasQuiz ? passes(p) : null, questions: p.answered.length },
+          status: p.completed ? 'done' as const : p.known ? 'known' as const : isCurrent ? 'current' as const : 'open' as const,
+        };
+      }),
+    }));
+  }
+
+  strengths(settings: Settings): TopicStrength[] {
+    const topics = [...this.#content.role(settings.role).topics.filter((t) => t !== 'scenarios'), DEV_TOPIC];
+    return topics.map((id) => {
+      const recent = this.#db.all<{ rating: Rating }>('SELECT rating FROM answers WHERE topic = ? ORDER BY id DESC LIMIT ?', id, STRENGTH_WINDOW);
+      const solid = recent.filter((r) => r.rating === 'solid').length;
+      return { topic: id, title: this.#content.topic(id)?.title ?? id, attempts: recent.length, solid: recent.length < STRENGTH_MINIMUM ? null : solid / recent.length };
+    });
+  }
+
+  #schedule(questionId: string, rating: Rating): void {
+    const today = localDay(this.#now());
+    const row = this.#db.get<{ step: number; due_day: Day | null; retired: number }>('SELECT step, due_day, retired FROM reviews WHERE question_id = ?', questionId);
+    const save = (step: number, due: Day | null, retired: boolean) => this.#db.run(
+      `INSERT INTO reviews VALUES (?, ?, ?, ?)
+       ON CONFLICT (question_id) DO UPDATE SET step = excluded.step, due_day = excluded.due_day, retired = excluded.retired`,
+      questionId, step, due, retired ? 1 : 0);
+    if (rating !== 'solid') return void save(0, addDays(today, REVIEW_STEPS[0]), false);
+    // A good answer counts only once it is due. Repeating it early proves little.
+    if (!row || row.retired || !row.due_day || row.due_day > today) return;
+    const next = REVIEW_STEPS[row.step + 1];
+    save(row.step + 1, next ? addDays(today, next) : null, next === undefined);
+  }
+
+  #completeIfDone(lessonId: string): boolean {
+    const lesson = this.#content.lesson(lessonId);
+    const p = this.progress(lessonId);
+    if (p.completed) return true;
+    if (!p.read || (lesson.hasQuiz && !passes(p)) || p.answered.length < this.#content.sectionQuestions(lessonId).length) return false;
+    this.#db.run('UPDATE lessons SET completed_at = ? WHERE id = ?', this.#now().toISOString(), lessonId);
+    this.#activity.record('lesson-completed', lesson.id, lesson.title);
+    return true;
+  }
+}
+
+const passes = (p: LessonProgress) => p.bestQuiz !== null && p.bestQuiz.score / p.bestQuiz.total >= QUIZ_PASS;

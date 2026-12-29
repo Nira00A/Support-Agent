@@ -107,7 +107,9 @@ export type PlanItem =
 export interface Forecast {
   remainingMinutes: number;
   finishDay: Day;
-  fits: boolean;
+  /** How far the full plan runs past the interview date. */
+  overMinutes: number;
+  /** What is still over after lower-priority questions were dropped. */
   shortMinutes: number;
   dropped: { level: Level; count: number }[];
 }
