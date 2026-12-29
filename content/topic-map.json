@@ -1,0 +1,28 @@
+{
+  "about": "Lessons whose interview topic differs from the default of their phase. Keys are phase numbers; each topic lists lesson numbers.",
+  "2": { "production-mlops": [13, 19, 20, 21], "evaluation": [9] },
+  "3": { "transformers": [10, 11, 12] },
+  "5": { "rag": [13, 14, 22, 23, 25, 26], "evaluation": [21, 27, 28], "prompting-structured-output": [17, 20, 29], "deep-learning": [5, 6, 7, 8], "transformers": [9, 10, 11, 12] },
+  "10": { "tokenization-decoding": [1, 2, 3, 15, 25], "post-training": [6, 7, 8, 9], "evaluation": [10], "gpu-memory-quantization": [5, 11, 19, 34], "inference-serving": [12, 22] },
+  "11": { "rag": [4, 6, 7], "post-training": [8], "evaluation": [10], "cost-capacity": [11, 15], "safety": [12], "production-mlops": [13], "protocols": [9, 14], "agents": [16, 17] },
+  "13": { "prompting-structured-output": [4, 5], "production-mlops": [20, 21], "sandboxes": [26], "evidence-reverse-engineering": [32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45] },
+  "14": { "multi-agent": [14, 15, 25, 28, 45], "evaluation": [19, 20, 30], "multimodal": [21, 22], "production-mlops": [23, 24], "safety": [27], "sandboxes": [36], "behavioral": [43, 44, 46, 47, 48, 49, 50, 51, 52, 53, 54] },
+  "17": { "inference-serving": [4, 5, 6, 7, 8, 10, 11, 17, 18, 28], "gpu-memory-quantization": [9, 12], "cost-capacity": [2, 3, 14, 15, 16, 27], "safety": [25, 26] },
+  "19": {
+    "agents": [1, 5, 6, 9, 16, 17, 20, 23, 24, 29, 50, 51, 52, 53, 54, 55, 56, 57],
+    "rag": [2, 8, 64, 65, 66, 67, 68, 69],
+    "multimodal": [3, 4, 12, 58, 59, 60, 61, 62, 63],
+    "post-training": [7, 38, 39, 40],
+    "multi-agent": [10],
+    "production-mlops": [11, 28],
+    "protocols": [13, 21, 22],
+    "inference-serving": [14],
+    "safety": [15, 82, 83, 84, 85, 86, 87],
+    "evaluation": [25, 27, 41, 49, 70, 71, 72, 73, 74, 75],
+    "sandboxes": [26],
+    "tokenization-decoding": [30, 31, 42, 43],
+    "transformers": [32, 33, 34, 35, 37],
+    "deep-learning": [36, 44, 45, 46, 47],
+    "gpu-memory-quantization": [48, 76, 77, 78, 79, 80, 81]
+  }
+}

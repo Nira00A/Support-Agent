@@ -1,0 +1,17 @@
+[
+  { "id": "software", "title": "Software engineering",
+    "quizzes": ["phases/00-setup-and-tooling/02-git-and-collaboration", "phases/00-setup-and-tooling/06-python-environments", "phases/00-setup-and-tooling/07-docker-for-ai", "phases/00-setup-and-tooling/12-debugging-and-profiling"],
+    "lessons": ["phases/00-setup-and-tooling/02-git-and-collaboration", "phases/00-setup-and-tooling/06-python-environments", "phases/00-setup-and-tooling/07-docker-for-ai", "phases/00-setup-and-tooling/10-terminal-and-shell", "phases/00-setup-and-tooling/12-debugging-and-profiling"] },
+  { "id": "maths", "title": "Maths",
+    "quizzes": ["phases/01-math-foundations/02-vectors-matrices-operations", "phases/01-math-foundations/05-chain-rule-and-autodiff", "phases/01-math-foundations/06-probability-and-distributions", "phases/01-math-foundations/09-information-theory"],
+    "lessons": ["phases/01-math-foundations/02-vectors-matrices-operations", "phases/01-math-foundations/05-chain-rule-and-autodiff", "phases/01-math-foundations/06-probability-and-distributions", "phases/01-math-foundations/08-optimization", "phases/01-math-foundations/09-information-theory"] },
+  { "id": "ml", "title": "Machine learning",
+    "quizzes": ["phases/02-ml-fundamentals/03-logistic-regression", "phases/02-ml-fundamentals/08-feature-engineering", "phases/02-ml-fundamentals/09-model-evaluation", "phases/02-ml-fundamentals/10-bias-variance"],
+    "lessons": ["phases/02-ml-fundamentals/01-what-is-machine-learning", "phases/02-ml-fundamentals/03-logistic-regression", "phases/02-ml-fundamentals/08-feature-engineering", "phases/02-ml-fundamentals/09-model-evaluation", "phases/02-ml-fundamentals/10-bias-variance"] },
+  { "id": "deep-learning", "title": "Deep learning",
+    "quizzes": ["phases/03-deep-learning-core/03-backpropagation", "phases/03-deep-learning-core/05-loss-functions", "phases/03-deep-learning-core/06-optimizers", "phases/03-deep-learning-core/07-regularization"],
+    "lessons": ["phases/03-deep-learning-core/02-multi-layer-networks", "phases/03-deep-learning-core/03-backpropagation", "phases/03-deep-learning-core/05-loss-functions", "phases/03-deep-learning-core/06-optimizers", "phases/03-deep-learning-core/07-regularization"] },
+  { "id": "llm", "title": "Transformers and LLMs",
+    "quizzes": ["phases/07-transformers-deep-dive/02-self-attention-from-scratch", "phases/10-llms-from-scratch/01-tokenizers", "phases/10-llms-from-scratch/06-instruction-tuning-sft", "phases/10-llms-from-scratch/12-inference-optimization"],
+    "lessons": ["phases/07-transformers-deep-dive/02-self-attention-from-scratch", "phases/07-transformers-deep-dive/05-full-transformer", "phases/07-transformers-deep-dive/07-gpt-causal-language-modeling", "phases/10-llms-from-scratch/01-tokenizers", "phases/10-llms-from-scratch/12-inference-optimization"] }
+]

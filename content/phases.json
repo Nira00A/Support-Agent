@@ -1,0 +1,22 @@
+[
+  { "number": 0, "title": "Setup and tooling", "topic": "software-development" },
+  { "number": 1, "title": "Math foundations", "topic": "math-classical-ml" },
+  { "number": 2, "title": "ML fundamentals", "topic": "math-classical-ml" },
+  { "number": 3, "title": "Deep learning core", "topic": "deep-learning" },
+  { "number": 4, "title": "Computer vision", "topic": "multimodal" },
+  { "number": 5, "title": "NLP", "topic": "tokenization-decoding" },
+  { "number": 6, "title": "Speech and audio", "topic": "multimodal" },
+  { "number": 7, "title": "Transformers", "topic": "transformers" },
+  { "number": 8, "title": "Generative AI", "topic": "multimodal" },
+  { "number": 9, "title": "Reinforcement learning", "topic": "post-training" },
+  { "number": 10, "title": "LLMs from scratch", "topic": "transformers" },
+  { "number": 11, "title": "LLM engineering", "topic": "prompting-structured-output" },
+  { "number": 12, "title": "Multimodal AI", "topic": "multimodal" },
+  { "number": 13, "title": "Tools and protocols", "topic": "protocols" },
+  { "number": 14, "title": "Agent engineering", "topic": "agents" },
+  { "number": 15, "title": "Autonomous systems", "topic": "agents" },
+  { "number": 16, "title": "Multi-agent systems", "topic": "multi-agent" },
+  { "number": 17, "title": "Infrastructure and production", "topic": "production-mlops" },
+  { "number": 18, "title": "Ethics, safety and alignment", "topic": "safety" },
+  { "number": 19, "title": "Capstone projects", "topic": "system-design" }
+]
