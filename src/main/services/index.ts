@@ -9,12 +9,14 @@ import { Exercises } from './exercises.ts';
 import { Hackathons } from './hackathons.ts';
 import { Learning } from './learning.ts';
 import { LeetCode } from './leetcode.ts';
+import { News } from './news.ts';
 import { Notes } from './notes.ts';
 import { Questions } from './questions.ts';
 import { Reviews } from './reviews.ts';
 import { Roadmaps } from './roadmaps.ts';
 import { SettingsStore } from './settings.ts';
 import { Today } from './today.ts';
+import { Updates } from './updates.ts';
 
 export type Services = ReturnType<typeof createServices>;
 
@@ -34,6 +36,8 @@ export function createServices({ db, content, checkScript, now = () => new Date(
   const courses = new Courses(db, activity);
   const hackathons = new Hackathons(db, activity, now);
   const calendar = new Calendar({ db, settings, learning, applications, courses, hackathons, now });
+  const news = new News(db, now);
+  const updates = new Updates(db, now);
   const today = new Today({ db, content, settings, activity, learning, applications, leetcode, hackathons, now });
-  return { db, content, settings, activity, learning, applications, exercises, roadmaps, today, questions, notes, collections, leetcode, courses, hackathons, calendar, now };
+  return { db, content, settings, activity, learning, applications, exercises, roadmaps, today, questions, notes, collections, leetcode, courses, hackathons, calendar, news, updates, now };
 }

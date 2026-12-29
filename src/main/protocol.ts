@@ -10,7 +10,7 @@ const TYPES: Record<string, string> = {
 
 const APP_POLICY = [
   "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' cobalt://content data:", "font-src 'self' data:",
-  "connect-src 'self'", 'frame-src cobalt://content', "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+  "connect-src 'self'", 'frame-src cobalt://content https://www.youtube-nocookie.com', "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
 ].join('; ');
 // Lesson figures run code from the curriculum, so their page can draw and nothing else.
 const FRAME_POLICY = [
@@ -43,13 +43,35 @@ export function serveFiles(dirs: { app: string; content: string; resources: stri
   });
 }
 
-/** Release 1 needs no network, so every web request is refused. */
+export const YOUTUBE_EMBED = 'https://www.youtube-nocookie.com/embed/';
+const YOUTUBE_HOSTS = /(^|\.)(youtube-nocookie\.com|youtube\.com|ytimg\.com|googlevideo\.com|ggpht\.com|gstatic\.com|googleapis\.com|google\.com)$/;
+export const isYouTubePage = (url: string) => { try { const u = new URL(url); return u.protocol === 'https:' && /(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be)$/.test(u.hostname); } catch { return false; } };
+
+/** The interface has no network. The one exception is YouTube's player, inside its own frame. */
 export function blockNetwork(devServer: string | undefined): void {
   // First, because creating the session starts a download of spelling dictionaries.
   session.defaultSession.setSpellCheckerDictionaryDownloadURL('cobalt://none/');
   session.defaultSession.setSpellCheckerEnabled(false);
-  const allowed = devServer ? new URL(devServer).host : null;
-  session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, ({ url }, done) => done({ cancel: new URL(url).host !== allowed }));
-  session.defaultSession.setPermissionRequestHandler((_contents, permission, done) => done(permission === 'clipboard-sanitized-write'));
-  session.defaultSession.setPermissionCheckHandler((_contents, permission) => permission === 'clipboard-sanitized-write');
+  const dev = devServer ? new URL(devServer).host : null;
+  const web = { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] };
+  session.defaultSession.webRequest.onBeforeRequest(web, ({ url, resourceType, frame }, done) => {
+    const { host, hostname, protocol: scheme } = new URL(url);
+    const player = scheme === 'https:' && YOUTUBE_HOSTS.test(hostname) && (resourceType === 'subFrame' ? url.startsWith(YOUTUBE_EMBED) : inPlayer(frame));
+    done({ cancel: !(player || (dev !== null && host === dev)) });
+  });
+  // YouTube asks every app that embeds its player to say which app it is.
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: [`${YOUTUBE_EMBED}*`] }, ({ requestHeaders }, done) => done({ requestHeaders: { ...requestHeaders, Referer: 'https://com.cobalt.app/' } }));
+  const mayAsk = (permission: string, from: string) => permission === 'clipboard-sanitized-write' || (permission === 'fullscreen' && from.startsWith(new URL(YOUTUBE_EMBED).origin));
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, done, details) => done(mayAsk(permission, details.requestingUrl)));
+  session.defaultSession.setPermissionCheckHandler((_contents, permission, origin) => mayAsk(permission, origin));
+}
+
+const inPlayer = (frame: Electron.WebFrameMain | null | undefined) => { try { return Boolean(frame?.parent) && frame!.url.startsWith(YOUTUBE_EMBED); } catch { return false; } };
+
+/** A separate, empty browser session for the fetcher. Every hop of a redirect is checked here too. */
+export function fetchSession(allowed: (url: string) => boolean): Electron.Session {
+  const own = session.fromPartition('cobalt-fetch', { cache: false });
+  own.webRequest.onBeforeRequest(({ url }, done) => done({ cancel: !allowed(url) }));
+  own.setPermissionRequestHandler((_contents, _permission, done) => done(false));
+  return own;
 }

@@ -1,18 +1,23 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { basename, parse } from 'node:path';
-import { app, dialog, ipcMain, shell, type BrowserWindow, type OpenDialogOptions, type WebContents } from 'electron';
+import { basename, join, parse } from 'node:path';
+import { app, dialog, ipcMain, session as browser, shell, type BrowserWindow, type OpenDialogOptions, type WebContents } from 'electron';
 import { ZodError } from 'zod';
 import { API, type Handlers, type Input, type Method, type Reply } from '../shared/api.ts';
 import { writeFileAtomic } from './services/files.ts';
 import { listBackups } from './services/database.ts';
 import { checkEditor, detectEditors, openInEditor } from './services/exercises.ts';
+import type { Secrets } from './services/secrets.ts';
+import type { ClaudeCode } from './services/claude.ts';
+import { YOUTUBE_EMBED } from './protocol.ts';
 import type { Session } from './session.ts';
 
 const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
 
-export function registerBridge(session: Session, getWindow: () => BrowserWindow | null, isTrusted: (sender: WebContents, url: string) => boolean): void {
+export function registerBridge({ session, claude, secrets }: { session: Session; claude: ClaudeCode; secrets: Secrets }, getWindow: () => BrowserWindow | null, isTrusted: (sender: WebContents, url: string) => boolean): void {
   const s = () => session.services;
+  const online = () => session.online;
   const settings = () => s().settings.get();
+  let writing: AbortController | null = null;
 
   const pick = async (options: OpenDialogOptions) => {
     const window = getWindow();
@@ -72,9 +77,17 @@ export function registerBridge(session: Session, getWindow: () => BrowserWindow 
     },
 
     'content.index': () => session.content.index,
-    'content.lesson': (id) => ({ body: session.content.lessonBody(id), quiz: session.content.quiz(id), questions: session.content.sectionQuestions(id) }),
+    'content.lesson': (id) => ({ body: session.content.lessonBody(id), quiz: session.content.quiz(id), questions: session.content.sectionQuestions(id), more: session.content.lessonQuestions(id).slice(session.content.sectionQuestions(id).length) }),
     'content.question': (id) => session.content.question(id),
-    'content.search': (text) => session.content.search(text),
+    'content.search': (text) => {
+      if (!text.trim()) return [];
+      const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+      return [
+        ...s().notes.search(text, 8).map((n) => ({ kind: 'note' as const, id: n.id, title: n.title, detail: 'Note' })),
+        ...s().courses.list().flatMap((c) => (words.every((w) => c.title.toLowerCase().includes(w)) ? [{ kind: 'course' as const, id: String(c.id), title: c.title, detail: 'Course' }] : [])).slice(0, 5),
+        ...session.content.search(text),
+      ];
+    },
 
     'placement.questions': () => s().learning.placementQuestions(),
     'placement.grade': (answers) => s().learning.gradePlacement(answers),
@@ -97,7 +110,6 @@ export function registerBridge(session: Session, getWindow: () => BrowserWindow 
     'today.get': () => s().today.get(),
     'today.tick': ({ id, done }) => s().today.tick(id, done),
     'today.replan': () => s().today.replan(),
-    'today.writeLog': ({ day, text }) => s().today.writeLog(day, text),
 
     'exercises.view': (id) => s().exercises.view(id),
     'exercises.open': async (id) => {
@@ -156,6 +168,112 @@ export function registerBridge(session: Session, getWindow: () => BrowserWindow 
       writeFileAtomic(filePath, s().applications.exportCsv());
       return filePath;
     },
+
+    'notes.list': () => s().notes.list(),
+    'notes.get': (id) => s().notes.get(id),
+    'notes.forItem': (item) => s().notes.forItem(item),
+    'notes.create': ({ title, item, body }) => s().notes.create(title, item, body),
+    'notes.save': ({ id, body, version }) => s().notes.save(id, body, version),
+    'notes.rename': ({ id, title }) => s().notes.rename(id, title),
+    'notes.remove': async (id) => {
+      try { await shell.trashItem(s().notes.file(id)); } catch { throw new Error('The note could not be moved to the Recycle Bin, so it is still here.'); }
+    },
+    'notes.search': (text) => s().notes.search(text),
+    'notes.graph': () => s().notes.graph(),
+    'notes.resolve': (name) => s().notes.resolve(name),
+    'notes.openFolder': async () => {
+      s().notes.list();
+      const problem = await shell.openPath(join(session.state.dir, 'notes'));
+      if (problem) throw new Error(problem);
+    },
+
+    'stars.list': (kind) => s().collections.stars(kind),
+    'stars.set': ({ kind, ref, on }) => s().collections.star(kind, ref, on),
+    'playlists.list': () => s().collections.playlists(),
+    'playlists.save': (input) => s().collections.savePlaylist(input),
+    'playlists.remove': (id) => s().collections.removePlaylist(id),
+    'focus.get': () => s().collections.focus(),
+    'focus.set': (goal) => s().collections.setFocus(goal),
+    'focus.clear': () => s().collections.clearFocus(),
+
+    'leetcode.problems': () => [...session.content.leetcode],
+    'leetcode.state': () => online().leetState(),
+    'leetcode.mark': ({ slug, done }) => s().leetcode.mark(slug, done),
+    'leetcode.review': ({ slug, rating }) => s().leetcode.review(slug, rating),
+    'leetcode.saveList': (input) => s().leetcode.saveList(input),
+    'leetcode.removeList': (id) => s().leetcode.removeList(id),
+    'leetcode.connect': async ({ user, cookie }) => {
+      // An empty cookie field keeps the saved one, since the interface can never show it.
+      if (cookie.trim()) secrets.set('leetcode', cookie.trim().replace(/^LEETCODE_SESSION=/, '').replace(/;.*$/, ''));
+      s().settings.update({ leetcodeUser: user });
+      await online().refresh('leetcode');
+      return online().leetState();
+    },
+    'leetcode.disconnect': () => { secrets.set('leetcode', null); s().settings.update({ leetcodeUser: '' }); s().updates.forget('leetcode'); },
+    'leetcode.sync': async () => { await online().refresh('leetcode'); return online().leetState(); },
+
+    'courses.list': () => s().courses.list(),
+    'courses.add': (input) => online().addCourse(input),
+    'courses.addVideos': ({ id, links }) => online().addVideos(id, links),
+    'courses.rename': ({ id, title }) => s().courses.rename(id, title),
+    'courses.schedule': ({ id, startsOn, endsOn }) => s().courses.schedule(id, startsOn, endsOn),
+    'courses.remove': (id) => s().courses.remove(id),
+    'courses.removeVideo': ({ id, video }) => s().courses.removeVideo(id, video),
+    'courses.playlist': ({ id, videos }) => online().setPlaylist(id, videos),
+    'courses.progress': ({ id, video, seconds, duration }) => s().courses.progress(id, video, seconds, duration),
+    'courses.watched': ({ id, video, on }) => s().courses.watched(id, video, on),
+    'youtube.clear': async () => {
+      // Only YouTube ever stores anything here. The app's own pages keep no cookies.
+      await browser.defaultSession.clearStorageData({ storages: ['cookies'] });
+      await browser.defaultSession.clearStorageData({ origin: new URL(YOUTUBE_EMBED).origin });
+    },
+
+    'calendar.items': ({ from, to }) => s().calendar.items(from, to),
+    'calendar.events': () => s().calendar.events(),
+    'calendar.save': (input) => s().calendar.save(input),
+    'calendar.remove': (id) => s().calendar.remove(id),
+    'calendar.move': ({ id, start }) => s().calendar.move(id, start),
+
+    'hackathons.list': () => s().hackathons.list(),
+    'hackathons.state': () => online().hackathonState(),
+    'hackathons.add': (input) => s().hackathons.add(input),
+    'hackathons.join': ({ id, on }) => s().hackathons.join(id, on),
+    'hackathons.steps': ({ id, steps }) => s().hackathons.setSteps(id, steps),
+    'hackathons.tick': ({ id, done }) => s().hackathons.tick(id, done),
+    'hackathons.ideas': (id) => online().assistant.ideas([s().hackathons.get(id)], 3, online().signal),
+    'hackathons.refresh': () => online().refresh('hackathons'),
+    'kaggle.state': () => ({ connected: secrets.has('kaggle'), sync: s().updates.get('kaggle') }),
+    'kaggle.connect': async (token) => { await online().kaggle(token); secrets.set('kaggle', token); },
+    'kaggle.disconnect': () => { secrets.set('kaggle', null); s().updates.forget('kaggle'); },
+
+    'news.state': () => online().newsState(),
+    'news.edition': (day) => s().news.edition(day),
+    'news.article': (id) => s().news.article(id),
+    'news.search': (text) => s().news.search(text),
+    'news.refresh': () => online().refresh('news'),
+
+    'claude.status': async () => ({
+      status: await claude.status(), usage: claude.usage,
+      callsToday: s().db.get<{ n: number }>('SELECT COUNT(*) AS n FROM claude_calls WHERE day = ?', s().today.today())!.n,
+    }),
+    'claude.pick': async () => {
+      const file = await pick({ title: 'Choose the Claude Code program', properties: ['openFile'], ...(process.platform === 'win32' ? { filters: [{ name: 'Programs', extensions: ['exe'] }] } : {}) });
+      if (!file) return;
+      if (!/^claude(\.exe)?$/i.test(basename(file))) throw new Error('Choose the program called claude.exe.');
+      s().settings.update({ claudePath: file });
+    },
+    'chat.list': () => online().assistant.chats(),
+    'chat.messages': (id) => online().assistant.messages(id),
+    'chat.remove': (id) => online().assistant.removeChat(id),
+    'chat.send': (input) => online().assistant.send(input),
+    'chat.stop': () => online().assistant.stop(),
+    'problems.write': async (input) => {
+      if (writing) throw new Error('Claude is already writing problems.');
+      writing = new AbortController();
+      try { return await online().assistant.writeProblems(input, AbortSignal.any([writing.signal, online().signal])); } finally { writing = null; }
+    },
+    'problems.stop': () => writing?.abort(),
+    'problems.remove': (id) => s().questions.remove(id),
   };
 
   const run = async <M extends Method>(method: M, input: unknown): Promise<unknown> => handlers[method](API[method].parse(input) as Input<M>);

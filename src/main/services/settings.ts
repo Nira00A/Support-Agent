@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS: Settings = {
   minutesPerDay: 120,
   theme: 'dark',
   editor: '',
+  claudePath: '',
   foundations: [],
   leetcodeInPlan: true,
   leetcodeUser: '',

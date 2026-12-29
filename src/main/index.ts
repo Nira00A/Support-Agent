@@ -1,10 +1,15 @@
 import { appendFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, screen } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, screen, shell } from 'electron';
 import { registerBridge } from './bridge.ts';
-import { blockNetwork, registerScheme, serveFiles } from './protocol.ts';
+import { offlineFetch } from './offline.ts';
+import { blockNetwork, fetchSession, isYouTubePage, registerScheme, serveFiles, YOUTUBE_EMBED } from './protocol.ts';
+import { ClaudeCode } from './services/claude.ts';
 import { ContentStore } from './services/content.ts';
+import { Fetcher, mayFetch } from './services/fetcher.ts';
 import { DataLocation } from './services/location.ts';
+import { Secrets } from './services/secrets.ts';
+import type { AppEvent } from '../shared/types.ts';
 import { Session } from './session.ts';
 
 const devServer = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
@@ -28,12 +33,15 @@ function createWindow(session: Session): void {
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
   window = new BrowserWindow({
     width: Math.min(1440, width), height: Math.min(920, height), minWidth: 1024, minHeight: 640,
-    show: false, backgroundColor: '#0e1420', title: 'Cobalt',
+    show: false, backgroundColor: '#000000', title: 'Cobalt',
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });
   window.once('ready-to-show', () => window?.show());
   finishSavingBeforeClose(window, session);
   window.on('closed', () => { window = null; });
+  // Opening the app and coming back to it are the two moments when an update may be due.
+  window.on('focus', () => session.refresh());
+  window.webContents.once('did-finish-load', () => session.refresh());
   void window.loadURL(home);
 }
 
@@ -72,8 +80,14 @@ else {
   });
 
   app.on('web-contents-created', (_event, contents) => {
-    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    contents.on('will-navigate', (event) => { if (!isAppUrl(event.url)) event.preventDefault(); });
+    contents.setWindowOpenHandler(({ url, referrer }) => {
+      // "Watch on YouTube" inside the player opens the browser.
+      if (isYouTubePage(url) && isYouTubePage(referrer.url)) void shell.openExternal(url);
+      return { action: 'deny' };
+    });
+    contents.on('will-frame-navigate', (event) => {
+      if (event.isMainFrame ? !isAppUrl(event.url) : !event.url.startsWith('cobalt://content/figures/') && !event.url.startsWith(YOUTUBE_EMBED)) event.preventDefault();
+    });
     contents.on('will-attach-webview', (event) => event.preventDefault());
     contents.on('render-process-gone', (_e, details) => {
       if (details.reason === 'clean-exit') return;
@@ -90,14 +104,25 @@ else {
     blockNetwork(devServer);
     serveFiles({ app: join(import.meta.dirname, '../renderer'), content: join(resources, 'content'), resources });
 
+    const emit = (event: AppEvent) => { if (window && !window.isDestroyed()) window.webContents.send('event', event); };
+    const secrets = new Secrets(join(app.getPath('userData'), 'secrets.json'), { available: () => safeStorage.isEncryptionAvailable(), encrypt: (t) => safeStorage.encryptString(t), decrypt: (b) => safeStorage.decryptString(b) });
+    // Tests replace the internet with saved replies. The installed app always uses the real one.
+    const replies = app.isPackaged ? undefined : process.env['COBALT_REPLIES'];
+    const web = fetchSession(mayFetch);
+    const fetcher = new Fetcher(replies === undefined ? (url, init) => web.fetch(url, init) : offlineFetch(replies));
+    const claude = new ClaudeCode({
+      chosen: () => { try { return session.services.settings.get().claudePath; } catch { return ''; } },
+      log: (kind, ok) => { try { const s = session.services; s.db.run('INSERT INTO claude_calls (day, kind, ok) VALUES (?, ?, ?)', s.today.today(), kind, ok ? 1 : 0); } catch { /* The folder closed while Claude was stopping. */ } },
+    });
     const session = new Session({
       location: new DataLocation(join(app.getPath('userData'), 'location.json'), process.env['COBALT_DATA_DIR'] ?? join(app.getPath('home'), 'Cobalt')),
       content: new ContentStore(join(resources, 'content')),
       checkScript: join(resources, 'exercise-check.py'),
+      online: () => ({ fetcher, claude, secrets, emit, leetSync: async (args) => (await import('./leetcode-sync.ts')).leetSync(args) }),
     });
     session.start();
     app.on('will-quit', () => session.close());
-    registerBridge(session, () => window, (sender, url) => sender === window?.webContents && isAppUrl(url));
+    registerBridge({ session, claude, secrets }, () => window, (sender, url) => sender === window?.webContents && isAppUrl(url));
     createWindow(session);
   }).catch((error: unknown) => {
     log('start', error);

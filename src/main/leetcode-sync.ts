@@ -1,0 +1,80 @@
+import { join } from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import { JSONRPCMessageSchema, type JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
+import { utilityProcess, type UtilityProcess } from 'electron';
+import type { AcceptedSubmission } from './services/leetcode.ts';
+import type { LeetSync } from './services/online.ts';
+
+const LIMIT = 45_000;
+const PAGE = 100;
+/** What the server needs to run on Windows and behind a proxy. Nothing else is passed on. */
+const PASSED = ['SystemRoot', 'windir', 'TEMP', 'TMP', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'NODE_USE_ENV_PROXY', 'NODE_EXTRA_CA_CERTS'];
+
+/** Carries messages over Electron's port, one line each, as the server expects. */
+class PortTransport implements Transport {
+  onclose?: () => void;
+  onerror?: (error: Error) => void;
+  onmessage?: (message: JSONRPCMessage) => void;
+  readonly #child: UtilityProcess;
+  #rest = '';
+  constructor(child: UtilityProcess) { this.#child = child; }
+
+  async start() {
+    this.#child.on('message', (chunk: unknown) => {
+      const lines = (this.#rest + String(chunk)).split('\n');
+      this.#rest = lines.pop() ?? '';
+      for (const line of lines) {
+        // The server's log lines share its output. Anything that is not a message is skipped.
+        try { const message = JSONRPCMessageSchema.safeParse(JSON.parse(line)); if (message.success) this.onmessage?.(message.data); } catch { /* Not a message. */ }
+      }
+    });
+    this.#child.once('exit', () => this.onclose?.());
+  }
+  async send(message: JSONRPCMessage) { this.#child.postMessage(`${JSON.stringify(message)}\n`); }
+  async close() { this.#child.kill(); }
+}
+
+/** Starts the server, asks for solved problems and stops it again. */
+export const leetSync: LeetSync = async ({ user, cookie, signal }) => {
+  const env = Object.fromEntries(PASSED.flatMap((name) => (process.env[name] ? [[name, process.env[name]!]] : [])));
+  const child = utilityProcess.fork(join(import.meta.dirname, 'leetcode-server.js'), [], { serviceName: 'Cobalt LeetCode', stdio: 'ignore', env: { ...env, LEETCODE_SITE: 'global', ...(cookie ? { LEETCODE_SESSION: cookie } : {}) } });
+  const client = new Client({ name: 'cobalt', version: '2' });
+  const stop = () => child.kill();
+  const timer = setTimeout(stop, LIMIT);
+  signal.addEventListener('abort', stop, { once: true });
+  const ask = async (name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    const { content } = await client.callTool({ name, arguments: args }) as { content: { type: string; text?: string }[] };
+    const reply = JSON.parse(content[0]?.text ?? '{}') as Record<string, unknown>;
+    if (reply['error']) throw new Error(/not exist|not found|null/i.test(String(reply['message'])) ? `LeetCode has no user called ${user}.` : `LeetCode did not answer: ${String(reply['message'] ?? reply['error']).slice(0, 200)}`);
+    return reply;
+  };
+  try {
+    await client.connect(new PortTransport(child));
+    const recent = await ask('get_recent_ac_submissions', { username: user, limit: 20 });
+    const found = [...((recent['submissions'] ?? []) as AcceptedSubmission[])];
+    if (cookie) found.push(...await history(ask));
+    return found.filter((s) => typeof s.titleSlug === 'string' && typeof s.title === 'string');
+  } catch (error) {
+    if (signal.aborted) throw new Error('Cancelled.');
+    if (error instanceof Error && /Connection closed|timed out/i.test(error.message)) throw new Error('LeetCode took too long to answer.');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', stop);
+    await client.close().catch(() => {});
+    child.kill();
+  }
+};
+
+/** Everything ever solved, which only the owner's cookie can show. */
+async function history(ask: (name: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>): Promise<AcceptedSubmission[]> {
+  const all: AcceptedSubmission[] = [];
+  for (let offset = 0; offset < 5000; offset += PAGE) {
+    const { questions } = await ask('get_problem_progress', { offset, limit: PAGE, questionStatus: 'SOLVED' });
+    const page = (Array.isArray(questions) ? questions : (questions as { questions?: unknown[] } | null)?.questions ?? []) as { titleSlug: string; title: string; lastSubmittedAt?: string }[];
+    all.push(...page.map((q) => ({ titleSlug: q.titleSlug, title: q.title, timestamp: q.lastSubmittedAt ? Date.parse(q.lastSubmittedAt) / 1000 : undefined })));
+    if (page.length < PAGE) break;
+  }
+  return all;
+}

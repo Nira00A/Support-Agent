@@ -1,4 +1,4 @@
-import { daysBetween, localDay, type Day } from '../../shared/dates.ts';
+import { addDays, daysBetween, localDay, type Day } from '../../shared/dates.ts';
 import type { Hackathon, HackathonIdea, HackathonStep } from '../../shared/types.ts';
 import type { Activity, Clock } from './activity.ts';
 import type { Db } from './database.ts';
@@ -42,7 +42,8 @@ export class Hackathons {
             online = excluded.online, themes = excluded.themes, prize = excluded.prize, seen_on = excluded.seen_on`,
           l.id, l.site, l.title, l.url, l.startsOn, l.endsOn, l.place, l.online ? 1 : 0, JSON.stringify(l.themes), l.prize, own ? 1 : 0, today);
       }
-      this.#db.run('DELETE FROM hackathons WHERE joined = 0 AND ends_on < ?', today);
+      // Ended ones go, and so do ones their site stopped listing a week ago.
+      this.#db.run('DELETE FROM hackathons WHERE joined = 0 AND (ends_on < ? OR (own = 0 AND seen_on < ?))', today, addDays(today, -7));
       return listings.map((l) => l.id).filter((id) => !known.has(id));
     });
   }

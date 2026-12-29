@@ -193,6 +193,8 @@ export interface Settings {
   minutesPerDay: number;
   theme: 'dark' | 'light';
   editor: string;
+  /** Where Claude Code is, when it is not in one of its usual places. */
+  claudePath: string;
   foundations: string[];
   leetcodeInPlan: boolean;
   leetcodeUser: string;

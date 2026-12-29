@@ -4,6 +4,7 @@ import type { ContentStore } from './services/content.ts';
 import { DamagedDatabaseError, Db, listBackups, restoreBackup } from './services/database.ts';
 import { createServices, type Services } from './services/index.ts';
 import type { DataLocation } from './services/location.ts';
+import { Online, type OnlineParts } from './services/online.ts';
 
 /** Holds the open data folder, or the reason it could not be opened. */
 export class Session {
@@ -12,13 +13,16 @@ export class Session {
   readonly #checkScript: string;
   /** True while the data folder is being moved, when closing would interrupt the copy. */
   moving = false;
+  readonly #onlineParts: ((services: Services) => OnlineParts) | undefined;
   #services: Services | null = null;
+  #online: Online | null = null;
   #state: StorageState = { status: 'missing', dir: '' };
 
-  constructor(parts: { location: DataLocation; content: ContentStore; checkScript: string }) {
+  constructor(parts: { location: DataLocation; content: ContentStore; checkScript: string; online?: (services: Services) => OnlineParts }) {
     this.location = parts.location;
     this.content = parts.content;
     this.#checkScript = parts.checkScript;
+    this.#onlineParts = parts.online;
   }
 
   get state(): StorageState { return this.#state; }
@@ -26,6 +30,12 @@ export class Session {
   get services(): Services {
     if (!this.#services) throw new Error('Your data folder is not open.');
     return this.#services;
+  }
+
+  /** The parts that need the internet, for the same folder. */
+  get online(): Online {
+    if (!this.#online) throw new Error('Your data folder is not open.');
+    return this.#online;
   }
 
   /** Opens the saved folder. A folder that has gone missing is reported, never replaced with an empty one. */
@@ -44,6 +54,7 @@ export class Session {
       mkdirSync(dir, { recursive: true });
       const db = Db.open(dir);
       this.#services = createServices({ db, content: this.content, checkScript: this.#checkScript });
+      if (this.#onlineParts) this.#online = new Online(this.#services, this.#onlineParts(this.#services));
       this.location.use(dir);
       // A full disk must not lock the owner out of the data that is there.
       try { db.backupOncePerDay(); } catch (error) { console.error('daily backup:', error); }
@@ -74,7 +85,12 @@ export class Session {
     return this.open(dir);
   }
 
+  /** Runs whatever update is due. Does nothing while the folder is closed or moving. */
+  refresh(): void { if (!this.moving) void this.#online?.refresh(); }
+
   close(): void {
+    this.#online?.close();
+    this.#online = null;
     this.#services?.db.close();
     this.#services = null;
   }
