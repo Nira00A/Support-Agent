@@ -1,6 +1,11 @@
 # Cobalt: design
 
-Status: awaiting approval. "Cobalt" is a working title.
+Status: approved on 2026-12-29 with the improvements listed below. "Cobalt" is a
+working title.
+
+**Improvements added at approval:** a job applications section, a movable data
+folder, a level-map roadmap, a drag-and-drop roadmap builder, full news articles
+saved in the app, and no coding inside the app.
 
 ## 1. Intent
 
@@ -34,13 +39,17 @@ is on track.
 6. System design notes and guided workflows.
 7. Obsidian-style notes.
 8. A daily technical question that builds software development skills.
-9. Claude and Claude Code inside the app.
+9. Claude inside the app, running through the owner's Claude Code.
+10. One place for job applications across Naukri, LinkedIn and other sites.
+11. Roadmaps that feel like a game map, plus roadmaps the owner draws.
 
 ### Non-goals
 
 - Multiple users, accounts, cloud sync or a mobile version.
 - macOS and Linux installers.
-- Solving LeetCode problems inside the app, or submitting to LeetCode.
+- Writing or running code inside the app. Code is written in the owner's own
+  editor, such as Antigravity.
+- Submitting to LeetCode, or applying to jobs automatically.
 - Obsidian plugins or canvas files.
 - GPU training. Paper recreations are small-scale.
 - The curriculum's certification tracks and translations.
@@ -59,6 +68,7 @@ is on track.
 | Claude Pro only, no API key | Claude runs through the installed Claude Code program. Its use counts toward the normal Pro limits. |
 | Anthropic's terms bar apps from offering Claude login to other users, and do not address personal apps | The app never shows a Claude login, never reads or stores Claude credentials, and is for the owner's use only. |
 | The GitHub repository is public | No personal data, username, cookie, notes or progress in the repository, the installer or the logs. |
+| LinkedIn bans tools that scrape or automate its site and can restrict accounts. No official Naukri interface for a job seeker's applications was found. | The app never signs in to, scrapes or automates a job site (section 9a). |
 | No code-signing certificate | Windows SmartScreen warns on first install. |
 | Development happens on Linux | Windows behaviour is tested on GitHub's Windows machines, then by the owner. |
 
@@ -76,20 +86,21 @@ The owner approved Electron, Windows and the build order in section 12.
 
 ```
 ┌──────────────────────────── Interface (sandboxed) ──────────────────────────┐
-│ Today │ Roadmap │ LeetCode │ News │ Papers │ System design │ Notes │ Claude  │
-│ Python exercises (Pyodide worker)      Lesson figures (isolated frame)      │
+│ Today │ Roadmap │ My maps │ Practice │ Applications │ LeetCode │ News        │
+│ Papers │ System design │ Notes │ Claude     Lesson figures (isolated frame) │
 └──────────────────────────────────┬──────────────────────────────────────────┘
                  preload bridge: typed, validated, allow-listed calls
 ┌──────────────────────────────────┴──────────────────────────────────────────┐
 │ Main process                                                                │
-│ content │ planner │ progress │ review │ news │ leetcode │ notes │ claude     │
+│ content │ planner │ progress │ jobs │ news │ leetcode │ storage │ claude     │
 └────┬─────────┬──────────────────────────┬───────┬──────────┬────────┬───────┘
- content     SQLite                     feeds   LeetCode   notes    Claude
+ content     SQLite                     feeds   LeetCode   data     Claude
  pack        (progress, caches)                 MCP server folder   Code
 ```
 
-- **Stack:** Electron, TypeScript, React, Vite, SQLite (`better-sqlite3`),
-  Zod, CodeMirror 6, xterm.js with `node-pty`, Pyodide, Vitest, Playwright.
+- **Stack:** Electron, TypeScript, React, Vite, Electron's built-in
+  SQLite (`node:sqlite`), Zod, React Flow, CodeMirror 6, Vitest, Playwright. No
+  native add-ons, which keeps the Windows build simple.
 - **Layout:** `src/main` (one folder per service), `src/preload`,
   `src/renderer` (one folder per screen), `src/shared` (message schemas and
   types), `content/` (material written for this app), `tools/` (importer).
@@ -98,15 +109,40 @@ The owner approved Electron, Windows and the build order in section 12.
 
 ### Where data lives
 
-| Data | Place |
-|---|---|
-| Curriculum | Read-only content pack inside the installer |
-| Progress, plan, caches | SQLite in the app's data folder |
-| Notes and daily log | Markdown in `Documents\Cobalt`, changeable in settings |
-| Paper work | `Documents\Cobalt\papers\<paper>` |
-| LeetCode cookie, if given | Encrypted with Windows' own protection (Electron `safeStorage`) |
+Everything the owner creates sits in **one folder**, `C:\Users\<name>\Cobalt` at
+first:
 
-Uninstalling or updating never deletes user data.
+```
+Cobalt\
+  cobalt.db      progress, plan, applications
+  daily\         daily log, one Markdown file per day
+  notes\         notes
+  roadmaps\      roadmaps drawn in the app
+  exercises\     exercise folders opened in the editor
+  papers\  news\  backups\
+```
+
+It is not placed in Documents, because Windows often syncs that folder to
+OneDrive, and syncing a live database can damage it.
+
+**Moving the folder.** Settings has "Change location". The app:
+
+1. refuses a target inside the current folder, one that is not empty, or one
+   without enough space
+2. closes the database and copies everything
+3. compares every copied file with the original
+4. switches to the new folder
+5. sends the old folder to the Recycle Bin
+
+If any step before 4 fails, the original stays in use and untouched. If a chosen
+folder already holds Cobalt data, the app offers to use it as it is.
+
+If the folder is missing at start, for example on an unplugged drive, the app says
+so and offers to retry or choose a folder. It never starts empty by itself.
+
+Two things stay outside the folder: a small file recording where it is, and the
+LeetCode cookie, which Windows encrypts for this account only. Uninstalling or
+updating never deletes the folder.
 
 ## 5. Curriculum content
 
@@ -159,7 +195,6 @@ ones use its setup lessons.
 A lesson is complete when all that apply are done:
 
 - the notes were read to the end
-- its linked exercise passes
 - its quiz scores at least 80%
 - its three interview questions are answered and rated
 
@@ -173,6 +208,21 @@ with fewer than three.
 
 Nothing is locked. Lessons can be opened in any order, and one can be marked as
 already known, which is recorded separately from completion.
+
+### Level map
+
+The roadmap is a winding path of numbered levels, like a Candy Crush map. Each
+level is a lesson, and each stage of the role path is a stretch of the map with
+its own banner. A level earns one star each for notes, quiz and interview
+questions; lessons without a quiz have two. The map opens at the current level.
+A plain list of all 20 phases is one click away.
+
+### My maps
+
+A drag-and-drop canvas for drawing roadmaps. Nodes can be a lesson, an interview
+topic, a link or free text. They can be moved, connected, coloured and ticked off,
+and lesson nodes show live progress. A new map can start empty or from the current
+role path. Each map is one file in `roadmaps\`.
 
 ### Workload
 
@@ -203,14 +253,14 @@ the other categories until then.
 
 ### Exercises
 
-The 51 exercises run in the app with Pyodide and NumPy, both bundled, so no
-Python install or network is needed. They use the curriculum's own checks. Code
-runs in a worker that is stopped at the exercise's time limit.
+There is no code editor in the app. "Open in editor" creates a folder for one of
+the 51 exercises with the problem, a starter file and the curriculum's own checks,
+then opens it in the chosen editor. Antigravity, VS Code and Cursor are detected,
+and any other editor can be set by hand.
 
-Few exercises belong to a lesson on a role path (one on the Applied path). For
-roles whose interviews include coding, the plan therefore adds one exercise a
-week from the role's topics, using the interview share of the time. All 51 can be
-opened at any time.
+Running `python check.py` there prints the results and saves them, and the app
+picks up a pass by itself. This needs Python and NumPy on the PC. Exercises are
+optional and never block a level.
 
 ## 7. Activity grid and daily log
 
@@ -220,7 +270,7 @@ One append-only event list feeds the grid, streak and statistics.
 |---|---|
 | Lesson completed, paper stage completed | 3 |
 | Exercise passed, LeetCode problem accepted, mock interview finished | 2 |
-| Lesson read, quiz passed, interview question answered, daily question answered, daily log written | 1 |
+| Lesson read, quiz passed, interview question answered, daily question answered, daily log written, job application sent | 1 |
 
 - The four shades start at 1, 3, 6 and 10 points in a day.
 - Opening the app earns nothing. The same event on the same item counts once per
@@ -278,6 +328,34 @@ on the Applied path.
 - If LeetCode is unreachable or changes, the last sync time is shown and
   problems can be ticked off by hand.
 
+## 9a. Applications
+
+One table for every job application, grouped by site, such as everything sent
+through Naukri and everything sent through LinkedIn.
+
+- **Sites:** Naukri, LinkedIn, Indeed, Instahyre, Wellfound, Foundit and Company
+  site to start. Sites can be added, renamed and removed.
+- **Columns:** company, role, site, status, applied date, next step and its date,
+  location, link, contact and notes.
+- **Statuses:** saved, applied, assessment, interview, offer, rejected, withdrawn.
+- **Finding jobs:** type a role and city once and open that search on every chosen
+  site in the browser, where the owner is already signed in.
+- **Adding:** paste a job link and the site is recognised from its address.
+- **Importing:** LinkedIn's official data export includes a list of jobs applied
+  for, which the app reads. Any other CSV with a company column also works.
+  Duplicates are skipped.
+- **To do:** next steps that are due appear on Today. An application with no news
+  for 10 days suggests a follow-up.
+- The table can be exported to CSV.
+
+**Why it does not connect directly.** LinkedIn's rules ban tools that scrape or
+automate its site, and breaking them can get an account restricted. No official
+way to read a Naukri account's applications was found. Losing either account
+during a job search would cost more than the typing saves.
+
+Release 2 adds "paste a job description", where Claude fills in the row, and
+tests reading application confirmation emails with the owner's permission.
+
 ## 10. News and architecture archive
 
 ### Daily feed
@@ -291,6 +369,9 @@ on the Applied path.
 - Claude writes one summary per edition. This is the **only automatic use of the
   Pro quota** and can be turned off. Without Claude, the edition shows titles
   and source excerpts.
+- Each article is saved in full as readable text, so it can be read inside the app
+  and offline, with a link to the original. Sites that block this, or need a
+  subscription, show the excerpt and link instead.
 - Once saved, an edition never changes. Past editions can be browsed.
 - If every source fails, the previous edition is shown with its date and a retry
   button. If some fail, the edition says which.
@@ -327,8 +408,8 @@ tools turned off.
   write up. Each stage has a template and earns activity points.
 - Seeded with ten papers: Attention Is All You Need, GPT-2, ViT, LoRA, DDPM, RAG,
   Switch Transformer, speculative decoding, DPO and Mamba.
-- Code runs with Python installed on the PC. The app checks for it and explains
-  what is missing. Each paper states its small-scale target.
+- Each paper has its own folder, opened in the editor like an exercise. Each states
+  its small-scale target.
 
 ### System design
 
@@ -341,13 +422,9 @@ tools turned off.
 
 ### Claude
 
-Two ways of using the same installed program:
-
-| | Quick actions | Claude Code panel |
-|---|---|---|
-| Used for | Explaining, mock interviews, grading, quizzes, summaries | Coding, papers, open conversation |
-| How | `claude -p` with streamed output, tools off | The real program in a terminal, in the workspace folder |
-| Permissions | Cannot read files or run commands | Claude Code's own prompts, unchanged |
+Claude explains, quizzes, runs mock interviews, grades answers and summarises
+inside the app, using `claude -p` with streamed replies and all tools turned off.
+Coding with Claude Code happens in the editor, where it already works.
 
 - **Login:** the owner signs in to Claude Code once, outside the app. The app
   only checks its status. If Claude is missing or signed out, the app shows how
@@ -357,21 +434,21 @@ Two ways of using the same installed program:
 - **Quota:** one quick action at a time, cancellable. Results that do not change
   are cached. A counter shows today's calls. When the limit is reached, the app
   reports it and does not retry.
-- **Context:** the panel's folder holds a generated `progress.md` with the current
-  role, plan and weak topics. The panel also gets the LeetCode server, without
-  the cookie.
+- **Context:** Claude is given the lesson or question on screen, plus the current
+  role and weak topics.
 - Prompts go through standard input, never the command line.
 
 ## 12. Releases
 
 Each release is an installer that works by itself.
 
-1. **Core:** installer, theme, content pack, first run, placement quiz, roadmap,
-   exercises, quizzes, interview and system design questions, reviews, daily
-   question, activity grid, daily log, backups.
-2. **LeetCode and Claude:** LeetCode roadmap and sync, quick actions, mock
-   interviews, quizzes for uncovered lessons, Claude Code panel.
-3. **News:** daily feed and architecture archive.
+1. **Core:** installer, theme, movable data folder, first run, placement quiz,
+   level map, My maps, quizzes, interview and system design questions, reviews,
+   daily question, applications, activity grid, daily log, exercises opened in the
+   editor, backups.
+2. **LeetCode and Claude:** LeetCode roadmap and sync, Claude chat, mock
+   interviews, quizzes for uncovered lessons, applications filled in by Claude.
+3. **News:** daily feed with full articles, and the architecture archive.
 4. **Notes:** full editor, links, backlinks, graph and search.
 5. **Papers and system design:** paper workspaces, classic problems and the guided
    workflow.
@@ -430,7 +507,6 @@ own name and mark, not Anthropic's.
 | Open to usable Today screen | under 3 s |
 | Open a lesson | under 300 ms |
 | Search 1,000 notes | under 200 ms |
-| First exercise run | under 8 s |
 | Installer size | under 300 MB |
 
 ### Tests
@@ -438,7 +514,8 @@ own name and mark, not Anthropic's.
 - Unit tests for planning, reviews, streaks, dates, ranking and link updates.
 - An importer test over the whole pinned curriculum: no lesson silently drops,
   and every lesson has three interview questions.
-- Every bundled exercise's reference solution must pass its own checks in Pyodide.
+- Every exercise folder is created and checked with its reference solution.
+- Moving the data folder is tested with failures at each step.
 - Migrations tested from each earlier version.
 - Claude, LeetCode and feeds tested with recorded stand-ins, covering signed-out,
   limit-reached, timeout and malformed replies.
@@ -460,7 +537,8 @@ installer is unsigned.
 | Anthropic changes how subscriptions cover `claude -p` | All Claude use sits behind one service. The rest of the app does not depend on it. |
 | LeetCode changes its unofficial interface | Pinned server, visible sync state, manual ticking. |
 | A feed moves or closes | Sources fail separately and are a setting. |
-| Lesson figures do not run in isolation | Tested early in release 1, with a link as the fallback. |
+| A lesson figure fails to draw | All 553 were drawn in an isolated frame without errors before the plan was written. A link is the fallback. |
+| Typing in applications is tedious | Pasted links, LinkedIn import, and Claude filling rows in release 2. |
 | The Pro quota runs out during study | One automatic call a day, a visible counter and cached results. |
 
 News sources and LeetCode could not be reached from the development environment
