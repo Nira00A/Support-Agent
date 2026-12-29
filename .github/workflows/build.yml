@@ -41,7 +41,9 @@ jobs:
       - run: npm run content
       # Every build has a higher number than the one before, which is how the app knows it is newer.
       - run: npm run dist -- -c.extraMetadata.version=2.1.${{ github.run_number }}
+        shell: bash
       - run: npx electron-builder --win nsis --publish never -c.extraMetadata.version=2.0.999 -c.directories.output=dist-old
+        shell: bash
       - name: Install an older version, let it update itself, check the result, then uninstall
         shell: pwsh
         run: |

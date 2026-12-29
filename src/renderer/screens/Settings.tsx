@@ -54,7 +54,7 @@ function General({ settings, changePlan, onQuiz }: { settings: Settings; changeP
       <Updates settings={settings} />
       <section>
         <h2>About</h2>
-        <p>Cobalt {info?.version}. Everything you do is kept on this PC. News, hackathons, LeetCode, YouTube, Claude and updates use the internet, and <a href="#/settings/apps">Connected apps</a> shows and switches off each one.</p>
+        <p>Cobalt {info?.version}. Everything you do is kept on this PC. News, hackathons, LeetCode, YouTube and Claude use the internet, and <a href="#/settings/apps">Connected apps</a> shows and switches off each one. Updates come from GitHub.</p>
         <p>Lessons, quizzes and most questions come from <button type="button" className="link" onClick={() => openLink(info!.source)}>AI Engineering from Scratch</button> by Rohit Ghumare, under the MIT licence. Curriculum version <code>{info?.commit.slice(0, 7)}</code>. LeetCode lists come from <button type="button" className="link" onClick={() => openLink('https://github.com/neetcode-gh/leetcode')}>NeetCode</button>, also MIT.</p>
       </section>
     </>
