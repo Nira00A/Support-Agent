@@ -4,10 +4,11 @@ import { defineConfig } from 'electron-vite';
 import type { Plugin } from 'vite';
 
 const LEETCODE = /leetcode-mcp-server[\\/]build[\\/]index\.js$/;
+const PIPES = join(import.meta.dirname, 'src/main/leetcode-pipes.ts').replaceAll('\\', '/');
 const LEFT_OUT: Record<string, string> = {
   '\0no-web-server': 'export const startStreamableHttpTransport = () => { throw new Error("Not included."); };',
   // The real one writes straight to a console, which an app on Windows does not have.
-  '\0port-logger': 'import { format } from "node:util"; const say = (...said) => process.parentPort.postMessage(`helper: ${format(...said).split("\\n")[0]}\\n`); export default { info() {}, warn() {}, debug() {}, error: say };',
+  '\0port-logger': `import { format } from 'node:util'; import { say } from '${PIPES}'; const no = () => {}; export default { info: no, warn: no, debug: no, error: (...said) => say(format(...said)) };`,
 };
 
 /** The LeetCode server is written to run from its own folder. This lets it run from inside the app. */
@@ -24,9 +25,15 @@ const leetcodeServer: Plugin = {
   load: (id) => LEFT_OUT[id] ?? null,
   transform(code, id) {
     if (!LEETCODE.test(id)) return null;
-    const lookup = 'JSON.parse(readFileSync(packageJSONPath, "utf-8"))';
-    if (!code.includes(lookup)) throw new Error('The LeetCode server changed how it reads its version.');
-    return code.replace(lookup, '{ version: "bundled" }').replace(/^#!.*\n/, '');
+    const changes = {
+      'JSON.parse(readFileSync(packageJSONPath, "utf-8"))': '{ version: "bundled" }',
+      'new StdioServerTransport()': 'new StdioServerTransport(input, output)',
+    };
+    for (const [from, to] of Object.entries(changes)) {
+      if (!code.includes(from)) throw new Error(`The LeetCode server no longer has "${from}".`);
+      code = code.replace(from, to);
+    }
+    return `import { input, output } from '${PIPES}';\n${code.replace(/^#!.*\n/, '')}`;
   },
 };
 
