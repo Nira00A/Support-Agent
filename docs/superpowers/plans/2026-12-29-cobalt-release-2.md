@@ -43,3 +43,11 @@ migration, one fetcher that owns the network, and a rebuilt interface shell.
       graph, courses, calendar, news, hackathons, connections, dock, animation.
 - [ ] **8. Proof.** End-to-end tests, live source checks, Windows install and
       upgrade, self-review, README.
+
+## Proof, 2026-12-29
+
+- Windows build of `fe53435`: 138 unit tests and 20 end-to-end tests passed; the
+  installer (115 MB) was built, installed, opened and removed.
+- **Still open, so task 8 is not ticked:** the news, hackathon, Kaggle, LeetCode
+  and YouTube sources were tested with saved replies only. The build machine could
+  not reach the real sites. Claude was tested for real on Linux, not on Windows.
