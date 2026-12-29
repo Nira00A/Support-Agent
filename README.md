@@ -7,8 +7,9 @@ job applications in one place. It works offline, and your data stays on your PC.
 
 ## Install
 
-1. Open the latest successful run under **Actions > Build** and download
-   `Cobalt-Setup`.
+1. Sign in to GitHub, open the latest successful run under **Actions > Build**,
+   and download `Cobalt-Setup` from the foot of that page. GitHub keeps it for
+   90 days; after that, run the workflow again.
 2. Unzip it and run the installer.
 3. Windows shows a SmartScreen warning because the installer is not signed.
    Choose **More info**, then **Run anyway**.
