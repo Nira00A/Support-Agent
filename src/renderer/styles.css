@@ -73,6 +73,8 @@ progress::-webkit-progress-value { background: var(--blue); border-radius: 3px; 
 .star { fill: none; stroke: var(--line-strong); stroke-width: 1.5; }
 .star.on { fill: var(--gold); stroke: var(--gold); }
 .cursor { display: inline-block; width: 9px; height: 17px; background: var(--blue); animation: blink 1.1s steps(1) infinite; }
+/* Only the current level blinks. */
+.brand .cursor { animation: none; }
 @keyframes blink { 50% { opacity: 0; } }
 
 .choice { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 5px; overflow: hidden; }
@@ -215,6 +217,7 @@ kbd { flex: none; color: var(--muted); font-size: 12px; }
 .notes > div > .notice { margin-bottom: 20px; }
 .notes section { margin-top: 36px; }
 .notes section p { margin: 4px 0 10px; color: var(--muted); }
+.dialog .actions.foot { position: sticky; bottom: 0; margin-bottom: -24px; padding: 12px 0 18px; background: var(--panel); }
 .actions.end { margin-top: 36px; padding-top: 20px; border-top: 1px solid var(--line); }
 .outline { position: sticky; top: 24px; align-self: start; max-height: calc(100vh - 140px); overflow: auto; }
 .outline ol { padding: 0; list-style: none; border-left: 1px solid var(--line); }

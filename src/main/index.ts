@@ -24,7 +24,7 @@ function log(kind: string, error: unknown): void {
   } catch { /* Logging must never stop the app. */ }
 }
 
-function createWindow(): void {
+function createWindow(session: Session): void {
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
   window = new BrowserWindow({
     width: Math.min(1440, width), height: Math.min(920, height), minWidth: 1024, minHeight: 640,
@@ -32,15 +32,16 @@ function createWindow(): void {
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });
   window.once('ready-to-show', () => window?.show());
-  finishSavingBeforeClose(window);
+  finishSavingBeforeClose(window, session);
   window.on('closed', () => { window = null; });
   void window.loadURL(home);
 }
 
 /** Gives the interface a moment to save what was just typed. Closing a second time always works. */
-function finishSavingBeforeClose(target: BrowserWindow): void {
+function finishSavingBeforeClose(target: BrowserWindow, session: Session): void {
   let asked = false;
   target.on('close', (event) => {
+    if (session.moving) return event.preventDefault();
     if (asked || target.webContents.isCrashed()) return;
     event.preventDefault();
     asked = true;
@@ -97,7 +98,7 @@ else {
     session.start();
     app.on('will-quit', () => session.close());
     registerBridge(session, () => window, (sender, url) => sender === window?.webContents && isAppUrl(url));
-    createWindow();
+    createWindow(session);
   }).catch((error: unknown) => {
     log('start', error);
     dialog.showErrorBox('Cobalt could not start', `${error instanceof Error ? error.message : String(error)}\n\nDetails are in ${join(app.getPath('userData'), 'errors.log')}`);

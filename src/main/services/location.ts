@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync } from 'node:fs';
 import { copyFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { MoveCheck } from '../../shared/types.ts';
@@ -86,13 +86,16 @@ export class DataLocation {
 
     hooks.close();
     try {
-      const files = listFiles(source);
+      // The database goes last and under another name, so a half-finished copy never looks like real data.
+      const files = listFiles(source).sort((a, b) => Number(a === DB_NAME) - Number(b === DB_NAME));
       mkdirSync(target, { recursive: true });
       let done = 0;
       for (const file of files) {
         mkdirSync(dirname(join(target, file)), { recursive: true });
-        await copy(join(source, file), join(target, file));
-        if ((await hash(join(source, file))) !== (await hash(join(target, file)))) throw new Error(`${file} did not copy correctly.`);
+        const arriving = join(target, file === DB_NAME ? `${file}.moving` : file);
+        await copy(join(source, file), arriving);
+        if ((await hash(join(source, file))) !== (await hash(arriving))) throw new Error(`${file} did not copy correctly.`);
+        if (file === DB_NAME) renameSync(arriving, join(target, file));
         hooks.onProgress?.(++done, files.length);
       }
       if (!existsSync(join(target, DB_NAME))) throw new Error('The database was not copied.');

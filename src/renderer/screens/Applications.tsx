@@ -144,7 +144,7 @@ function Editor({ value, platforms, onClose }: { value: ApplicationInput; platfo
         <label>Next step on<input type="date" value={a.nextStepOn ?? ''} onChange={(e) => set({ nextStepOn: e.target.value || null })} /></label>
         <label className="full">Contact<input value={a.contact} placeholder="Recruiter name, email or phone" onChange={(e) => set({ contact: e.target.value })} /></label>
         <label className="full">Notes<textarea value={a.notes} placeholder="Interview links, questions they asked, salary range" onChange={(e) => set({ notes: e.target.value })} /></label>
-        <div className="actions full"><button type="submit" className="primary" disabled={save.isPending}>Save</button><button type="button" onClick={onClose}>Cancel</button>{a.id && <button type="button" className="quiet push" onClick={() => setRemoving(true)}>Delete</button>}</div>
+        <div className="actions full foot"><button type="submit" className="primary" disabled={save.isPending}>Save</button><button type="button" onClick={onClose}>Cancel</button>{a.id && <button type="button" className="quiet push" onClick={() => setRemoving(true)}>Delete</button>}</div>
       </form>
     </Dialog>
   );

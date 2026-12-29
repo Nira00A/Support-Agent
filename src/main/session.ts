@@ -10,6 +10,8 @@ export class Session {
   readonly location: DataLocation;
   readonly content: ContentStore;
   readonly #checkScript: string;
+  /** True while the data folder is being moved, when closing would interrupt the copy. */
+  moving = false;
   #services: Services | null = null;
   #state: StorageState = { status: 'missing', dir: '' };
 

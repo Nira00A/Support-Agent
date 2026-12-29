@@ -44,12 +44,13 @@ export function registerBridge(session: Session, getWindow: () => BrowserWindow 
     },
     'storage.move': async (target) => {
       s();
+      session.moving = true;
       return session.location.move(target, {
         close: () => session.close(),
         open: (dir) => { session.open(dir); },
         discard: (dir) => shell.trashItem(dir),
         onProgress: (done, total) => getWindow()?.webContents.send('move-progress', { done, total }),
-      });
+      }).finally(() => { session.moving = false; });
     },
     'storage.useExisting': (target) => {
       const check = session.location.check(target);

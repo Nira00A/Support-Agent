@@ -1,0 +1,57 @@
+name: Build
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.13' }
+      - run: python -m pip install --quiet numpy
+      - run: npm ci
+      - run: npm run content
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run e2e -- --trace off
+
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run content
+      - run: npm run dist
+      - name: Install silently, open the app, then uninstall
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist/Cobalt-Setup-*.exe)[0].FullName
+          $target = "$env:RUNNER_TEMP\CobaltApp"
+          Start-Process $setup -ArgumentList '/S', "/D=$target" -Wait
+          node tools/check-installed.ts "$target\Cobalt.exe"
+          if ($LASTEXITCODE) { exit 1 }
+          Start-Process "$target\Uninstall Cobalt.exe" -ArgumentList '/S', "_?=$target" -Wait
+          if (Test-Path "$target\Cobalt.exe") { throw 'Uninstall left the app behind.' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Cobalt-Setup
+          path: dist/Cobalt-Setup-*.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: screenshots, path: installed-*.png }

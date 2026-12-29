@@ -3,6 +3,8 @@ productName: Cobalt
 copyright: Curriculum by Rohit Ghumare and contributors, MIT licence
 directories:
   output: dist
+# The app never looks for updates by itself.
+publish: null
 files:
   - out/**
   - package.json

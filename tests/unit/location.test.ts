@@ -89,6 +89,12 @@ describe('moving the data folder', () => {
     expect(h.discard).not.toHaveBeenCalled();
   });
 
+  it('never leaves something that looks like finished data while copying', async () => {
+    const seen: boolean[] = [];
+    await location.move(join(root, 'D'), hooks({ copy: async (a, b) => { seen.push(existsSync(join(root, 'D', 'cobalt.db'))); await copyFile(a, b); } }));
+    expect(seen).toEqual([false, false]);
+  });
+
   it('keeps using the original when a copied file differs, and leaves an existing empty folder in place', async () => {
     mkdirSync(join(root, 'D'));
     const h = hooks({ copy: async (_a, b) => writeFileSync(b, 'corrupt') });
