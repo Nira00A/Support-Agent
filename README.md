@@ -16,19 +16,49 @@ job applications in one place. It works offline, and your data stays on your PC.
 
 To update, run a newer installer. Your progress is kept.
 
-## What release 1 does
+## What is in it
 
 | Section | What it is for |
 |---|---|
-| Today | The day's plan, a year of activity, next steps for applications, a daily log |
-| Roadmap | Your role's lessons as levels, with stars for notes, quiz and interview questions |
+| Today | The day's plan, one daily question, deadlines, news, and a year of activity on the right |
+| Learn | The roadmap as levels with three stars each, YouTube courses you watch in the app, and notes |
 | My maps | Roadmaps you draw by dragging lessons, topics, links and notes |
-| Practice | 722 interview questions, spaced reviews, and 51 exercises that open in your editor |
-| Applications | Every application, grouped by job site, with CSV import and export |
-| Settings | Role, interview date, daily time, theme, editor and data folder |
+| Practice | 922 interview questions, spaced reviews, playlists, LeetCode lists, and 51 exercises that open in your editor |
+| Compete | AI hackathons with deadlines and ideas, and a calendar with a bar for everything that runs over days |
+| News | AI news once every 24 hours with a dated summary, and a library of the past days |
+| Jobs | Every application, grouped by job site, with CSV import and export |
+| Settings | Role, dates, daily time, theme, editor, data folder and every connected app |
 
-LeetCode, Claude, news, notes and papers follow in later releases. The
-[design](docs/superpowers/specs/2026-12-29-cobalt-design.md) has the full plan.
+Every lesson, question, video and article has a note. Notes are Markdown files with
+`[[links]]` and `#tags`, so Obsidian can open the same folder.
+
+## Connected apps
+
+All of these are optional. Each one has a switch or a **Disconnect** button in
+**Settings > Connected apps**.
+
+**Claude Code** answers in the bottom right corner, writes the news summary and
+hackathon ideas, and writes new problems when you ask. It uses the Claude Code
+program on your PC and your own Claude plan, so there are no API credits to buy.
+Install it and sign in once in a terminal:
+
+```
+irm https://claude.ai/install.ps1 | iex
+```
+
+```
+claude
+```
+
+Cobalt never sees your Claude password. It starts Claude without the rights to
+change files or run commands. What Claude reads, such as your progress and notes,
+goes to Anthropic under your account, and Settings can leave out notes and jobs.
+
+**LeetCode** needs only your public username. Cobalt then ticks off problems you
+have solved. A session cookie is optional and gives your full history. It is
+encrypted on your PC and sent only to leetcode.com.
+
+**YouTube, news and hackathon sites** are read without an account.
 
 ## Your data
 
@@ -63,4 +93,5 @@ npm run dev
 
 Lessons, quizzes, exercises and most interview questions are by Rohit Ghumare and
 contributors, under the MIT licence, which ships with the app. The 180 software
-development questions were written for Cobalt.
+development questions and 200 of the interview questions were written for Cobalt.
+[NeetCode](https://github.com/neetcode-gh/leetcode) lists are used under the MIT licence.

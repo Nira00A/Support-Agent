@@ -27,19 +27,19 @@ migration, one fetcher that owns the network, and a rebuilt interface shell.
 
 ## Tasks
 
-- [ ] **1. Data.** Migration 2; stars, playlists, levels, focus, calendar events.
+- [x] **1. Data.** Migration 2; stars, playlists, levels, focus, calendar events.
       Tests: upgrade from a real release 1 database; level boundaries; spans.
-- [ ] **2. Notes.** `Notes` service: one file per item, links, tags, backlinks,
+- [x] **2. Notes.** `Notes` service: one file per item, links, tags, backlinks,
       search, rename, conflict copy, old daily logs listed.
-- [ ] **3. Questions.** Custom question store merged into the bank; 188 written
+- [x] **3. Questions.** Custom question store merged into the bank; 200 written
       questions in `content/questions/`; prerequisites in the index.
-- [ ] **4. LeetCode.** Lists from NeetCode data, plan share, sync through the MCP
+- [x] **4. LeetCode.** Lists from NeetCode data, plan share, sync through the MCP
       server in its own process.
-- [ ] **5. Claude.** Find, start, stream, cancel, count; context folder; structured
+- [x] **5. Claude.** Find, start, stream, cancel, count; context folder; structured
       replies; problems on request.
-- [ ] **6. Network.** Fetcher, news editions, hackathons, Kaggle, YouTube details,
+- [x] **6. Network.** Fetcher, news editions, hackathons, Kaggle, YouTube details,
       24-hour rule.
-- [ ] **7. Interface.** Shell, moon mark, table, right column, notes panel, editor,
+- [x] **7. Interface.** Shell, moon mark, table, right column, notes panel, editor,
       graph, courses, calendar, news, hackathons, connections, dock, animation.
 - [ ] **8. Proof.** End-to-end tests, live source checks, Windows install and
       upgrade, self-review, README.
