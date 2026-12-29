@@ -1,9 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
-import { Markdown } from '../components/Markdown.tsx';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Markdown } from '../components/LazyMarkdown.tsx';
+import { Icon } from '../components/marks.tsx';
+import { NotePanel } from '../components/NotePanel.tsx';
 import { QuestionCard } from '../components/QuestionCard.tsx';
 import { Quiz } from '../components/Quiz.tsx';
-import { Star } from '../components/ui.tsx';
-import { content, duration, toast, useAction, useCall } from '../lib.ts';
+import { PageHead, Star, StarButton, Tabs } from '../components/ui.tsx';
+import { content, duration, plural, reducedMotion, toast, useAction, useCall, useKept } from '../lib.ts';
+
+const ProblemForm = lazy(async () => ({ default: (await import('../components/ProblemForm.tsx')).ProblemForm }));
 
 type Tab = 'notes' | 'quiz' | 'questions';
 
@@ -12,10 +16,11 @@ export function Lesson({ id }: { id: string }) {
   const phase = content().index.phases.find((p) => p.number === lesson.phase);
   const { data, error } = useCall('content.lesson', id);
   const { data: progress } = useCall('progress.lesson', id);
-  const [tab, setTab] = useState<Tab>('notes');
+  const [tab, setTab] = useKept<Tab>(`lesson-tab:${id}`, 'notes');
+  const [writing, setWriting] = useState(false);
   const read = useAction('progress.read', () => { toast('Notes star earned'); setTab(lesson.hasQuiz ? 'quiz' : 'questions'); });
   const known = useAction('progress.known');
-  const head = useRef<HTMLElement>(null);
+  const head = useRef<HTMLDivElement>(null);
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
@@ -36,24 +41,23 @@ export function Lesson({ id }: { id: string }) {
   const tabs: { id: Tab; label: string; on: boolean }[] = [
     { id: 'notes', label: 'Notes', on: progress.read },
     ...(data.quiz ? [{ id: 'quiz' as const, label: 'Quiz', on: quizPassed }] : []),
-    { id: 'questions', label: `Interview questions ${progress.answered.length}/${data.questions.length}`, on: progress.answered.length >= data.questions.length },
+    { id: 'questions', label: `Interview questions ${Math.min(3, progress.answered.length)}/${Math.min(3, data.questions.length)}`, on: progress.answered.length >= Math.min(3, data.questions.length) },
   ];
+
+  const needs = lesson.needs.map((n) => content().lessons.get(n)).filter((l) => l !== undefined);
 
   return (
     <div className="page lesson">
-      <header ref={head} className="page-head">
-        <p className="muted">{phase?.title}, lesson {lesson.number}</p>
-        <h1>{lesson.title}</h1>
-        <Markdown text={lesson.summary} />
-        <div className="actions">
-          <span className="muted">{duration(lesson.minutes)}</span>
-          {progress.completed ? <span className="good">Complete</span> : <label className="check"><input type="checkbox" checked={progress.known} onChange={(e) => known.mutate({ id, known: e.target.checked })} />I already know this</label>}
-        </div>
-      </header>
-      <div className="tabs" role="tablist" aria-label="Lesson parts">
-        {tabs.map((t) => <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} aria-selected={tab === t.id} aria-controls="panel" onClick={() => setTab(t.id)}><Star on={t.on} />{t.label}</button>)}
-      </div>
-      <div id="panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+      <PageHead title={lesson.title} back="roadmap" detail={`${phase?.title}, lesson ${lesson.number}, ${duration(lesson.minutes)}`}>
+        <StarButton kind="lesson" id={id} />
+        {progress.completed ? <span className="good"><Icon name="check" />Complete</span> : <label className="check"><input type="checkbox" checked={progress.known} onChange={(e) => known.mutate({ id, known: e.target.checked })} />I already know this</label>}
+      </PageHead>
+      <div className="lesson-summary"><Markdown text={lesson.summary} />{needs.length > 0 && <p className="hint">Builds on {needs.map((n, i) => <span key={n.id}>{i > 0 && ', '}<a href={`#/lesson/${n.id}`}>{n.title}</a></span>)}</p>}</div>
+      <div className="with-note">
+        <div>
+      <div ref={head} className="tab-anchor" />
+      <Tabs label="Lesson parts" value={tab} panel="panel" onChange={setTab} tabs={tabs.map((t) => ({ id: t.id, label: <><Star on={t.on} />{t.label}</> }))} />
+      <div id="panel" role="tabpanel">
         {tab === 'notes' && (
           <Notes id={id} body={data.body}>
             {exercises.length > 0 && <section><h2>Practise in your editor</h2><p>Optional. These do not affect the level.</p><ul className="rows">{exercises.map((e) => <li key={e.id}><a href={`#/exercise/${e.id}`}><span>{e.title}</span><span className="muted">{e.difficulty}, {duration(e.minutes)}</span></a></li>)}</ul></section>}
@@ -64,8 +68,16 @@ export function Lesson({ id }: { id: string }) {
           </Notes>
         )}
         {tab === 'quiz' && data.quiz && <Quiz lessonId={id} quiz={data.quiz} best={progress.bestQuiz} />}
-        {tab === 'questions' && <div className="question-list"><p className="muted">Answer and rate all three to earn the star. Any rating counts, so be honest.</p>{data.questions.map((q) => <QuestionCard key={q} id={q} compact />)}</div>}
+        {tab === 'questions' && <div className="question-list"><p className="muted">Answer and rate any three to earn the star. Any rating counts, so be honest.</p>
+          {data.questions.map((q) => <QuestionCard key={q} id={q} compact />)}
+          {data.more.length > 0 && <details><summary>{plural(data.more.length, 'more question')} on this lesson</summary><div className="question-list">{data.more.map((q) => <QuestionCard key={q} id={q} compact />)}</div></details>}
+          <div className="card write-more"><p><b>Want more?</b> Claude can write new questions from this lesson's text.</p><button type="button" onClick={() => setWriting(true)}>Write more</button></div>
+        </div>}
       </div>
+        </div>
+        <NotePanel item={`lesson/${id}`} title={lesson.title} />
+      </div>
+      {writing && <Suspense><ProblemForm lesson={{ id, title: lesson.title }} onClose={() => setWriting(false)} /></Suspense>}
     </div>
   );
 }
@@ -79,7 +91,14 @@ function Notes({ id, body, children }: { id: string; body: string; children: Rea
   const [resume, setResume] = useState(() => Number(localStorage.getItem(key)) || 0);
   const headings = () => [...holder.current!.querySelectorAll<HTMLElement>('.prose h2')];
 
-  useEffect(() => { setSections(headings().map((h) => h.textContent ?? '')); }, [body]);
+  // The reader arrives a moment after the page, so headings are collected when they appear.
+  useEffect(() => {
+    const collect = () => setSections((old) => { const found = headings().map((h) => h.textContent ?? ''); return found.join('\n') === old.join('\n') ? old : found; });
+    collect();
+    const observer = new MutationObserver(collect);
+    observer.observe(holder.current!, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [body]);
   useEffect(() => {
     const scroller = holder.current!.closest('main')!;
     const onScroll = () => {
@@ -90,7 +109,7 @@ function Notes({ id, body, children }: { id: string; body: string; children: Rea
     scroller.addEventListener('scroll', onScroll, { passive: true });
     return () => scroller.removeEventListener('scroll', onScroll);
   }, [key]);
-  const jump = (i: number) => headings()[i]?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  const jump = (i: number) => headings()[i]?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth' });
 
   return (
     <div className="notes">

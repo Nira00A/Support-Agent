@@ -1,22 +1,27 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
+import { localDay } from '../../shared/dates.ts';
 import type { MapLevel, MapStage } from '../../shared/types.ts';
-import { Choice, Empty, Stars } from '../components/ui.tsx';
-import { content, duration, go, plural, useCall } from '../lib.ts';
+import { ActivityGrid } from '../components/ActivityGrid.tsx';
+import { Empty, PageHead, Stars, Tabs } from '../components/ui.tsx';
+import { content, currentPlace, duration, plural, scrolls, swap, useCall } from '../lib.ts';
+
+const Network = lazy(async () => ({ default: (await import('../components/Network.tsx')).Network }));
 
 export function Roadmap({ view }: { view: string }) {
   const { data: stages, error } = useCall('progress.map');
+  const { data: settings } = useCall('settings.get');
   if (error) throw error;
   if (!stages) return null;
   const levels = stages.flatMap((s) => s.levels);
   const done = levels.filter((l) => l.status === 'done' || l.status === 'known').length;
-  const all = view === 'all';
+  const tab = view === 'all' || view === 'network' ? view : 'path';
+  const role = content().index.roles.find((r) => r.id === settings?.role)?.title;
   return (
     <div className="page">
-      <header className="page-head row">
-        <div><h1>{all ? 'All lessons' : 'Roadmap'}</h1><p>{all ? `${content().lessons.size} lessons in ${content().index.phases.length} phases` : `${done} of ${plural(levels.length, 'level')} complete`}</p></div>
-        <Choice label="View" value={all ? 'all' : 'map'} options={[{ value: 'map', label: 'My path' }, { value: 'all', label: 'All lessons' }]} onChange={(v) => go(v === 'all' ? 'roadmap/all' : 'roadmap')} />
-      </header>
-      {all ? <AllLessons /> : <LevelMap stages={stages} />}
+      <PageHead title="Roadmap" detail={`${role ?? ''}: ${done} of ${plural(levels.length, 'level')} complete`} />
+      <ActivityGrid today={localDay()} />
+      <Tabs label="Roadmap view" value={tab} onChange={(t) => swap(t === 'path' ? 'roadmap' : `roadmap/${t}`)} tabs={[{ id: 'path', label: 'My path', icon: 'you' }, { id: 'all', label: `All ${content().lessons.size} lessons`, icon: 'all' }, { id: 'network', label: 'Prereq network', icon: 'network' }]} />
+      {tab === 'all' ? <AllLessons /> : tab === 'network' ? <Suspense><Network /></Suspense> : <LevelMap stages={stages} />}
     </div>
   );
 }
@@ -36,7 +41,8 @@ function LevelMap({ stages }: { stages: MapStage[] }) {
     setWidth(el.clientWidth);
     return () => observer.disconnect();
   }, []);
-  useLayoutEffect(() => { holder.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: 'center' }); }, []);
+  // The first visit opens at the current level. Coming back returns to wherever it was left.
+  useLayoutEffect(() => { if (!scrolls.has(currentPlace())) requestAnimationFrame(() => holder.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: 'center' })); }, []);
 
   const reach = Math.min(190, width / 2 - 290);
   let y = 0;
@@ -73,7 +79,7 @@ function LevelMap({ stages }: { stages: MapStage[] }) {
       {nodes.map(({ level, x, y: top, side }) => (
         <a key={level.lesson.id} href={`#/lesson/${level.lesson.id}`} className={`level ${level.status} ${side}`} style={{ left: x, top }} aria-current={level.status === 'current' ? 'step' : undefined}
           aria-label={`Level ${level.order}: ${level.lesson.title}${level.status === 'done' ? ', complete' : level.status === 'known' ? ', already known' : ''}`}>
-          <span className="key">{level.order}{level.status === 'current' && <i className="cursor" aria-hidden="true" />}</span>
+          <span className="key">{level.order}{level.status === 'current' && <i className="here" aria-hidden="true" />}</span>
           <span className="level-text"><strong>{level.lesson.title}</strong><span className="muted">{level.status === 'known' ? 'Already known' : duration(level.lesson.minutes)}</span><Stars stars={level.stars} /></span>
         </a>
       ))}

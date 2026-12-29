@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { JSONRPCMessageSchema, type JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
-import { utilityProcess, type UtilityProcess } from 'electron';
+import { app, utilityProcess, type UtilityProcess } from 'electron';
 import type { AcceptedSubmission } from './services/leetcode.ts';
 import type { LeetSync } from './services/online.ts';
 
@@ -36,12 +36,13 @@ class PortTransport implements Transport {
 }
 
 /** Starts the server, asks for solved problems and stops it again. */
-export const leetSync: LeetSync = async ({ user, cookie, signal }) => {
+export const leetSync = async ({ user, cookie, signal }: Parameters<LeetSync>[0], replies?: string): ReturnType<LeetSync> => {
   const env = Object.fromEntries(PASSED.flatMap((name) => (process.env[name] ? [[name, process.env[name]!]] : [])));
-  const child = utilityProcess.fork(join(import.meta.dirname, 'leetcode-server.js'), [], { serviceName: 'Cobalt LeetCode', stdio: 'ignore', env: { ...env, LEETCODE_SITE: 'global', ...(cookie ? { LEETCODE_SESSION: cookie } : {}) } });
+  const child = utilityProcess.fork(join(app.getAppPath(), 'out/main/leetcode-server.js'), [], { serviceName: 'Cobalt LeetCode', stdio: 'ignore', env: { ...env, LEETCODE_SITE: 'global', ...(replies === undefined ? {} : { COBALT_REPLIES: replies }), ...(cookie ? { LEETCODE_SESSION: cookie } : {}) } });
   const client = new Client({ name: 'cobalt', version: '2' });
+  let late = false;
   const stop = () => child.kill();
-  const timer = setTimeout(stop, LIMIT);
+  const timer = setTimeout(() => { late = true; stop(); }, LIMIT);
   signal.addEventListener('abort', stop, { once: true });
   const ask = async (name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
     const { content } = await client.callTool({ name, arguments: args }) as { content: { type: string; text?: string }[] };
@@ -52,12 +53,13 @@ export const leetSync: LeetSync = async ({ user, cookie, signal }) => {
   try {
     await client.connect(new PortTransport(child));
     const recent = await ask('get_recent_ac_submissions', { username: user, limit: 20 });
-    const found = [...((recent['submissions'] ?? []) as AcceptedSubmission[])];
+    const found = [...accepted(recent['submissions'], user)];
     if (cookie) found.push(...await history(ask));
     return found.filter((s) => typeof s.titleSlug === 'string' && typeof s.title === 'string');
   } catch (error) {
     if (signal.aborted) throw new Error('Cancelled.');
-    if (error instanceof Error && /Connection closed|timed out/i.test(error.message)) throw new Error('LeetCode took too long to answer.');
+    if (late || (error instanceof Error && /timed out/i.test(error.message))) throw new Error('LeetCode took too long to answer.');
+    if (error instanceof Error && /Connection closed/i.test(error.message)) throw new Error('The LeetCode helper stopped. Try again.');
     throw error;
   } finally {
     clearTimeout(timer);
@@ -66,6 +68,14 @@ export const leetSync: LeetSync = async ({ user, cookie, signal }) => {
     child.kill();
   }
 };
+
+/** The server passes on LeetCode's whole reply, so the list sits inside it. */
+export function accepted(reply: unknown, user: string): AcceptedSubmission[] {
+  if (Array.isArray(reply)) return reply as AcceptedSubmission[];
+  const list = (reply as { data?: { recentAcSubmissionList?: AcceptedSubmission[] | null } | null } | null)?.data?.recentAcSubmissionList;
+  if (!list) throw new Error(`LeetCode has no user called ${user}, or the profile is private.`);
+  return list;
+}
 
 /** Everything ever solved, which only the owner's cookie can show. */
 async function history(ask: (name: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>): Promise<AcceptedSubmission[]> {

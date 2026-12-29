@@ -1,21 +1,21 @@
-import { useEffect, useState } from 'react';
-import type { MoveProgress } from '../../shared/api.ts';
-import type { MoveCheck, Settings } from '../../shared/types.ts';
-import { Choice, Confirm, Dialog } from '../components/ui.tsx';
-import { call, plural, refresh, toast, useAction, useCall } from '../lib.ts';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { Input, MoveProgress } from '../../shared/api.ts';
+import type { MoveCheck, Settings, SourceState, SyncState } from '../../shared/types.ts';
+import { Connect } from '../components/Dock.tsx';
+import { Choice, Confirm, Dialog, PageHead, Switch, Tabs } from '../components/ui.tsx';
+import { ago, call, openLink, plural, refresh, swap, toast, useAction, useCall } from '../lib.ts';
 import { Placement, PlanFields } from './Setup.tsx';
 
 const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
-export function SettingsScreen() {
+export function SettingsScreen({ view }: { view: string }) {
   const { data: settings, error } = useCall('settings.get');
-  const { data: info } = useCall('app.info');
   const [quiz, setQuiz] = useState(false);
-  const update = useAction('settings.update');
   if (error) throw error;
   if (!settings) return null;
+  const tab = view === 'apps' ? 'apps' : 'general';
 
-  const changePlan = async (changes: Partial<Settings>) => {
+  const changePlan = async (changes: Input<'settings.update'>) => {
     try {
       await call('settings.update', changes);
       await call('today.replan');
@@ -26,25 +26,163 @@ export function SettingsScreen() {
 
   return (
     <div className="page narrow settings">
-      <header className="page-head"><h1>Settings</h1></header>
+      <PageHead title="Settings" />
+      <Tabs label="Settings" value={tab} tabs={[{ id: 'general', label: 'General' }, { id: 'apps', label: 'Connected apps' }]} onChange={(t) => swap(t === 'apps' ? 'settings/apps' : 'settings')} />
+      {tab === 'apps' ? <Connections settings={settings} /> : <General settings={settings} changePlan={(c) => void changePlan(c)} onQuiz={() => setQuiz(true)} />}
+    </div>
+  );
+}
+
+function General({ settings, changePlan, onQuiz }: { settings: Settings; changePlan: (changes: Input<'settings.update'>) => void; onQuiz: () => void }) {
+  const { data: info } = useCall('app.info');
+  const update = useAction('settings.update');
+  return (
+    <>
       <section>
         <h2>Plan</h2>
-        <PlanFields value={settings} onChange={(c) => void changePlan(c)} />
+        <PlanFields value={settings} onChange={changePlan} />
+        <Switch label="LeetCode in the daily plan" hint="Adds NeetCode 150 problems, and ones due to be solved again." on={settings.leetcodeInPlan} onChange={(leetcodeInPlan) => changePlan({ leetcodeInPlan })} />
         <p className="hint">Changing these rebuilds today's plan. Progress is kept.</p>
-        <div className="actions"><span>{settings.foundations.length ? `${plural(settings.foundations.length, 'foundation lesson')} on your path` : 'No foundation lessons on your path'}</span><button type="button" onClick={() => setQuiz(true)}>Take the placement quiz</button></div>
+        <div className="actions"><span>{settings.foundations.length ? `${plural(settings.foundations.length, 'foundation lesson')} on your path` : 'No foundation lessons on your path'}</span><button type="button" onClick={onQuiz}>Take the placement quiz</button></div>
       </section>
       <section>
         <h2>Appearance</h2>
         <Choice label="Theme" value={settings.theme} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }]} onChange={(theme) => update.mutate({ theme })} />
+        <p className="hint">Animations follow the Windows setting "Animation effects".</p>
       </section>
-      <EditorChoice settings={settings} />
       <DataFolder />
       <section>
         <h2>About</h2>
-        <p>Cobalt {info?.version}. It works offline and sends nothing anywhere.</p>
-        <p>Lessons, quizzes and most questions come from <button type="button" className="link" onClick={() => void call('app.openLink', info!.source)}>AI Engineering from Scratch</button> by Rohit Ghumare, under the MIT licence. Curriculum version <code>{info?.commit.slice(0, 7)}</code>.</p>
+        <p>Cobalt {info?.version}. Everything you do is kept on this PC. News, hackathons, LeetCode, YouTube and Claude use the internet, and <a href="#/settings/apps">Connected apps</a> shows and switches off each one.</p>
+        <p>Lessons, quizzes and most questions come from <button type="button" className="link" onClick={() => openLink(info!.source)}>AI Engineering from Scratch</button> by Rohit Ghumare, under the MIT licence. Curriculum version <code>{info?.commit.slice(0, 7)}</code>. LeetCode lists come from <button type="button" className="link" onClick={() => openLink('https://github.com/neetcode-gh/leetcode')}>NeetCode</button>, also MIT.</p>
       </section>
-    </div>
+    </>
+  );
+}
+
+// ---------- Connected apps ----------
+
+function App({ name, state, on, children }: { name: string; state: string; on: boolean; children: ReactNode }) {
+  return <section className="connection"><header><h2>{name}</h2><span className={on ? 'good' : 'muted'}><i className="bead" />{state}</span></header>{children}</section>;
+}
+
+function Connections({ settings }: { settings: Settings }) {
+  return (
+    <>
+      <p className="muted">What Cobalt talks to, what each one is for, and how to switch it off.</p>
+      <ClaudeCode settings={settings} />
+      <Leet settings={settings} />
+      <NewsSources settings={settings} />
+      <HackathonSites settings={settings} />
+      <YouTube />
+      <EditorChoice settings={settings} />
+      <JobSites />
+    </>
+  );
+}
+
+function ClaudeCode({ settings }: { settings: Settings }) {
+  const { data, refetch, isFetching } = useCall('claude.status');
+  const update = useAction('settings.update', () => void refetch());
+  const pick = useAction('claude.pick', () => void refetch());
+  const status = data?.status;
+  return (
+    <App name="Claude Code" on={status?.state === 'ready'} state={!status ? 'Checking' : status.state === 'ready' ? 'Connected' : status.state === 'signed-out' ? 'Signed out' : 'Not connected'}>
+      {status?.state === 'ready' ? <p>Uses your Claude {status.plan} plan, so there are no API credits to buy. {plural(data!.callsToday, 'call')} from Cobalt today{data!.usage && `, and ${Math.round(data!.usage.percent)}% of your current limit is used`}.</p>
+        : status && <Connect message={status.message} state={status.state} onRetry={() => void refetch()} />}
+      <Switch label="Claude may read my notes" hint="Used when you chat in the dock." on={settings.claudeNotes} onChange={(claudeNotes) => update.mutate({ claudeNotes })} />
+      <Switch label="Claude may read my job applications" on={settings.claudeJobs} onChange={(claudeJobs) => update.mutate({ claudeJobs })} />
+      <p className="hint">Claude always sees your progress, plan and the page you have open. It cannot change files or run commands from here. What it reads goes to Anthropic under your own Claude account.</p>
+      <div className="actions"><button type="button" disabled={isFetching} onClick={() => void refetch()}>{isFetching ? 'Checking' : 'Check again'}</button><button type="button" onClick={() => pick.mutate(undefined)}>Choose claude.exe</button>{settings.claudePath && <button type="button" onClick={() => update.mutate({ claudePath: '' })}>Find it automatically</button>}</div>
+    </App>
+  );
+}
+
+function Synced({ sync }: { sync: SyncState }) {
+  if (sync.error) return <p className="notice">The last update failed: {sync.error}{sync.succeededAt && ` It last worked ${ago(sync.succeededAt)}.`}</p>;
+  return sync.succeededAt ? <p className="muted">Updated {ago(sync.succeededAt)}.</p> : null;
+}
+
+function Leet({ settings }: { settings: Settings }) {
+  const { data: state } = useCall('leetcode.state');
+  const [user, setUser] = useState(settings.leetcodeUser);
+  const [cookie, setCookie] = useState('');
+  const connect = useAction('leetcode.connect', (s) => { setCookie(''); toast(s.sync.error || 'LeetCode is connected', s.sync.error ? 'error' : 'info'); });
+  const disconnect = useAction('leetcode.disconnect', () => { setUser(''); toast('LeetCode is disconnected'); });
+  const sync = useAction('leetcode.sync');
+  if (!state) return null;
+  return (
+    <App name="LeetCode" on={Boolean(state.user)} state={state.user ? `Connected as ${state.user}` : 'Not connected'}>
+      <p>Ticks off problems by itself once LeetCode accepts your answer. It checks when you open Cobalt, and at most every 15 minutes.</p>
+      {state.user ? <><Synced sync={state.sync} /><p className="hint">{state.hasCookie ? 'Reads your full history with your saved cookie.' : 'Reads the recent answers on your public profile. Add a cookie to read your full history.'}</p></> : null}
+      <form className="fields" onSubmit={(e) => { e.preventDefault(); connect.mutate({ user: user.trim(), cookie: cookie.trim() }); }}>
+        <label>LeetCode username<input required value={user} autoComplete="off" onChange={(e) => setUser(e.target.value)} /></label>
+        <details><summary>Read my full history (optional)</summary><label>LEETCODE_SESSION cookie<input type="password" value={cookie} autoComplete="off" placeholder={state.hasCookie ? 'Saved. Paste a new one to replace it.' : ''} onChange={(e) => setCookie(e.target.value)} /></label><p className="hint">On leetcode.com, press F12, open Application, then Cookies, and copy the value of LEETCODE_SESSION. It works like a password, so Cobalt keeps it encrypted by Windows on this PC and sends it only to leetcode.com.</p></details>
+        <div className="actions"><button type="submit" className={state.user ? undefined : 'primary'} disabled={connect.isPending || !user.trim()}>{connect.isPending ? 'Connecting' : state.user ? 'Save' : 'Connect LeetCode'}</button>{state.user && <><button type="button" disabled={sync.isPending} onClick={() => sync.mutate(undefined)}>{sync.isPending ? 'Syncing' : 'Sync now'}</button><button type="button" onClick={() => disconnect.mutate(undefined)}>Disconnect</button></>}</div>
+      </form>
+    </App>
+  );
+}
+
+function Sources({ list }: { list: SourceState[] }) {
+  return <ul className="sources">{list.map((s) => <li key={s.id}><i className={`bead ${s.error ? 'bad' : s.succeededAt ? 'ok' : ''}`} /><span>{s.name}</span><span className="muted">{s.error || (s.succeededAt ? `Worked ${ago(s.succeededAt)}` : 'Not tried yet')}</span></li>)}</ul>;
+}
+
+function NewsSources({ settings }: { settings: Settings }) {
+  const { data: state } = useCall('news.state');
+  const update = useAction('settings.update');
+  return (
+    <App name="News" on={settings.newsOn} state={settings.newsOn ? 'On' : 'Off'}>
+      <Switch label="Fetch news when I open Cobalt" hint="Once every 24 hours, straight from each site." on={settings.newsOn} onChange={(newsOn) => update.mutate({ newsOn })} />
+      <Switch label="Summaries by Claude" hint="Usually one call from your plan a day." on={settings.newsSummaries} onChange={(newsSummaries) => update.mutate({ newsSummaries })} />
+      {state && <details><summary>{plural(state.sources.length, 'source')}{state.sources.some((s) => s.error) ? `, ${state.sources.filter((s) => s.error).length} not answering` : ''}</summary><Sources list={state.sources} /></details>}
+    </App>
+  );
+}
+
+function HackathonSites({ settings }: { settings: Settings }) {
+  const { data: state } = useCall('hackathons.state');
+  const { data: kaggle } = useCall('kaggle.state');
+  const [token, setToken] = useState('');
+  const update = useAction('settings.update');
+  const connect = useAction('kaggle.connect', () => { setToken(''); toast('Kaggle is connected'); });
+  const disconnect = useAction('kaggle.disconnect', () => toast('Kaggle is disconnected'));
+  return (
+    <App name="Hackathons and Kaggle" on={settings.hackathonsOn} state={settings.hackathonsOn ? 'On' : 'Off'}>
+      <Switch label="Look for new hackathons" hint="Once every 24 hours." on={settings.hackathonsOn} onChange={(hackathonsOn) => update.mutate({ hackathonsOn })} />
+      <Switch label="Ideas by Claude" hint="Project ideas for new hackathons. Uses up to one call from your plan a day." on={settings.hackathonIdeas} onChange={(hackathonIdeas) => update.mutate({ hackathonIdeas })} />
+      {state && <Sources list={state.sources} />}
+      {kaggle?.connected ? <><Synced sync={kaggle.sync} /><div className="actions"><span>Kaggle marks the competitions you have entered.</span><button type="button" onClick={() => disconnect.mutate(undefined)}>Disconnect Kaggle</button></div></> : (
+        <details><summary>Connect Kaggle</summary>
+          <form className="fields" onSubmit={(e) => { e.preventDefault(); connect.mutate(token.trim()); }}>
+            <label>Kaggle API token<input type="password" required value={token} autoComplete="off" onChange={(e) => setToken(e.target.value)} /></label>
+            <p className="hint">On kaggle.com, open Settings, then API, and create a token. Paste the token, or everything inside kaggle.json. Cobalt keeps it encrypted by Windows on this PC and sends it only to kaggle.com.</p>
+            <div className="actions"><button type="submit" className="primary" disabled={connect.isPending || token.trim().length < 10}>{connect.isPending ? 'Checking' : 'Connect Kaggle'}</button></div>
+          </form>
+        </details>
+      )}
+      <p className="hint">Devpost, Unstop and Devfolio offer no way to read what you joined there, so mark those in Cobalt yourself.</p>
+    </App>
+  );
+}
+
+function YouTube() {
+  const { data: courses } = useCall('courses.list');
+  const clear = useAction('youtube.clear', () => toast('YouTube data cleared'));
+  return (
+    <App name="YouTube" on={Boolean(courses?.length)} state={courses?.length ? plural(courses.length, 'course') : 'No courses yet'}>
+      <p>Courses play in YouTube's own player, inside Cobalt. The player is the only web page Cobalt opens, and it keeps its own cookies.</p>
+      <div className="actions"><a className="button" href="#/courses">Open Courses</a><button type="button" onClick={() => clear.mutate(undefined)}>Clear YouTube cookies</button></div>
+    </App>
+  );
+}
+
+function JobSites() {
+  const { data: platforms } = useCall('applications.platforms');
+  return (
+    <App name="Job sites" on={false} state="Opened in your browser">
+      <p>Cobalt opens {platforms?.slice(0, 4).map((p) => p.name).join(', ')} and others in your browser, and never signs in to them. You record applications under <a href="#/jobs">Jobs</a>.</p>
+    </App>
   );
 }
 
@@ -55,9 +193,8 @@ function EditorChoice({ settings }: { settings: Settings }) {
   const list = editors ?? [];
   const custom = settings.editor && !list.some((e) => e.path === settings.editor);
   return (
-    <section>
-      <h2>Code editor</h2>
-      <p>Exercises open here.</p>
+    <App name="Code editor" on={list.length > 0 || Boolean(settings.editor)} state={custom ? 'Chosen by you' : list[0] ? 'Found' : 'None found'}>
+      <p>Exercises and coding problems open here.</p>
       <div className="actions">
         <select aria-label="Code editor" value={settings.editor} onChange={(e) => update.mutate({ editor: e.target.value })}>
           <option value="">{list[0] ? `Automatic (${list[0].name})` : 'None found, open the folder'}</option>
@@ -66,7 +203,7 @@ function EditorChoice({ settings }: { settings: Settings }) {
         </select>
         <button type="button" onClick={() => pick.mutate(undefined)}>Choose another</button>
       </div>
-    </section>
+    </App>
   );
 }
 
@@ -100,7 +237,7 @@ function DataFolder() {
   return (
     <section>
       <h2>Data folder</h2>
-      <p>Your progress, applications, logs, maps and exercise files are all in one folder.</p>
+      <p>Your progress, notes, applications, maps and exercise files are all in one folder. Notes are plain Markdown files, so Obsidian can open them too.</p>
       <p><code className="path-text">{state?.dir}</code></p>
       <div className="actions">
         <button type="button" onClick={() => open.mutate(undefined)}>Open folder</button>

@@ -212,7 +212,7 @@ function parse(id: string, text: string, stamp: string, changed: Date): Entry {
 function summary(entry: Entry, around?: string): NoteSummary {
   const at = around ? entry.lower.indexOf(around) : -1;
   const from = Math.max(0, at - 50);
-  const snippet = entry.body.slice(from, from + 180).replace(/\s+/g, ' ').trim();
+  const snippet = entry.body.slice(from, from + 180).replace(/^#{1,6} |[*`]|\[\[|\]\]|^> ?/gm, '').replace(/\s+/g, ' ').trim();
   return { id: entry.id, title: entry.title, item: entry.item, tags: entry.tags, snippet: (from > 0 ? '… ' : '') + snippet, updatedAt: entry.updatedAt };
 }
 

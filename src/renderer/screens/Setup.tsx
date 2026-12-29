@@ -2,13 +2,14 @@ import { useState } from 'react';
 import type { PlacementResult } from '../../shared/api.ts';
 import { localDay } from '../../shared/dates.ts';
 import type { Level, Settings } from '../../shared/types.ts';
+import { Moon } from '../components/marks.tsx';
 import { Choice, Inline } from '../components/ui.tsx';
 import { call, content, duration, refresh, toast, useAction, useCall } from '../lib.ts';
 
-const LEVEL_CHOICES: { value: Level; label: string }[] = [{ value: 2, label: 'Working' }, { value: 3, label: 'Senior' }, { value: 4, label: 'Staff' }];
+const LEVEL_CHOICES: { value: Level; label: string }[] = [{ value: 2, label: 'Medium' }, { value: 3, label: 'Hard' }, { value: 4, label: 'Expert' }];
 
 /** The choices that shape the plan. Setup and Settings share them. */
-export function PlanFields({ value, onChange }: { value: Settings; onChange: (changes: Partial<Settings>) => void }) {
+export function PlanFields({ value, onChange }: { value: Settings; onChange: (changes: Partial<Pick<Settings, 'role' | 'maxLevel' | 'interviewOn' | 'minutesPerDay'>>) => void }) {
   const { roles } = content().index;
   const role = roles.find((r) => r.id === value.role) ?? roles[0]!;
   return (
@@ -46,7 +47,7 @@ export function Setup({ settings }: { settings: Settings }) {
   if (quiz) return <main className="setup"><Placement onDone={(f) => void finish(f)} onBack={() => setQuiz(false)} /></main>;
   return (
     <main className="setup">
-      <p className="brand"><span aria-hidden="true" className="cursor" />Cobalt</p>
+      <p className="brand"><Moon size={40} />Cobalt</p>
       <h1>What are you preparing for?</h1>
       <p>Cobalt builds a daily plan from these answers. You can change them later without losing progress.</p>
       <PlanFields value={draft} onChange={(c) => setDraft({ ...draft, ...c })} />

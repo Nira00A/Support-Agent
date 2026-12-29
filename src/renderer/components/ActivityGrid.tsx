@@ -3,12 +3,13 @@ import { addDays, formatDay, weekday, type Day } from '../../shared/dates.ts';
 import { shade } from '../../shared/scoring.ts';
 import { plural, useCall } from '../lib.ts';
 import { Dialog, Empty } from './ui.tsx';
-import { Markdown } from './Markdown.tsx';
+import { Markdown } from './LazyMarkdown.tsx';
 
 const WEEKS = 53;
 const NAMES = {
   'lesson-read': 'Read', 'lesson-completed': 'Completed level', 'quiz-passed': 'Passed', 'question-answered': 'Answered', 'daily-question': 'Question of the day',
   'daily-log': 'Wrote', 'exercise-passed': 'Solved exercise', 'application-sent': 'Applied to',
+  'note-written': 'Wrote a note:', 'leetcode-solved': 'LeetCode:', 'leetcode-reviewed': 'Reviewed LeetCode:', 'video-watched': 'Watched', 'hackathon-step': 'Hackathon:',
 } as const;
 
 export function ActivityGrid({ today }: { today: Day }) {
@@ -32,8 +33,8 @@ export function ActivityGrid({ today }: { today: Day }) {
           ? <span key={week[0]} style={{ left: `${(i / WEEKS) * 100}%` }}>{formatDay(week[0]!, { month: 'short' })}</span> : null))}
       </div>
       <div className="grid-weeks">
-        {weeks.map((week) => (
-          <div key={week[0]}>
+        {weeks.map((week, i) => (
+          <div key={week[0]} style={{ '--n': i } as React.CSSProperties}>
             {week.map((day) => {
               const n = points.get(day) ?? 0;
               const label = `${formatDay(day, { day: 'numeric', month: 'long', year: 'numeric' })}: ${n ? plural(n, 'point') : 'nothing logged'}`;
@@ -47,7 +48,7 @@ export function ActivityGrid({ today }: { today: Day }) {
   );
 }
 
-function DayDialog({ day, onClose }: { day: Day; onClose: () => void }) {
+export function DayDialog({ day, onClose }: { day: Day; onClose: () => void }) {
   const { data } = useCall('activity.day', day);
   return (
     <Dialog title={formatDay(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} onClose={onClose}>

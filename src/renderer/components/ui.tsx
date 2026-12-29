@@ -1,12 +1,20 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-import { dismiss, useToasts } from '../lib.ts';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import type { Level } from '../../shared/types.ts';
+import { DIFFICULTY, dismiss, goBack, useAction, useCall, useToasts } from '../lib.ts';
+import { Icon, type IconName } from './marks.tsx';
 
 export function Dialog({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { ref.current?.showModal(); }, []);
+  useEffect(() => {
+    const dialog = ref.current!;
+    // Opening a dialog moves the cursor to its first button, so it goes back to the field React chose.
+    const field = dialog.contains(document.activeElement) ? document.activeElement as HTMLElement : dialog.querySelector<HTMLElement>('input, textarea, select');
+    dialog.showModal();
+    field?.focus();
+  }, []);
   return (
     <dialog ref={ref} className={wide ? 'dialog wide' : 'dialog'} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}>
-      <header><h2>{title}</h2><button type="button" className="quiet" onClick={onClose} aria-label="Close">Esc</button></header>
+      <header><h2>{title}</h2><button type="button" className="icon-button" onClick={onClose} aria-label="Close"><Icon name="close" /></button></header>
       {children}
     </dialog>
   );
@@ -24,7 +32,7 @@ export function Confirm({ title, text, action, onConfirm, onClose }: { title: st
 export function Toasts() {
   return (
     <div className="toasts" role="status" aria-live="polite">
-      {useToasts().map((t) => <div key={t.id} className={`toast ${t.tone}`}><span>{t.text}</span><button type="button" className="quiet" onClick={() => dismiss(t.id)} aria-label="Dismiss">x</button></div>)}
+      {useToasts().map((t) => <div key={t.id} className={`toast ${t.tone}`}><span>{t.text}</span><button type="button" className="quiet" onClick={() => dismiss(t.id)} aria-label="Dismiss"><Icon name="close" size={14} /></button></div>)}
     </div>
   );
 }
@@ -53,4 +61,70 @@ export function Stars({ stars }: { stars: { notes: boolean; quiz: boolean | null
   const list: [string, boolean][] = [['notes', stars.notes], ...(stars.quiz === null ? [] : [['quiz', stars.quiz] as [string, boolean]]), ['questions', stars.questions >= 3]];
   const earned = list.filter(([, on]) => on).length;
   return <span className="stars" role="img" aria-label={`${earned} of ${list.length} stars`}>{list.map(([name, on]) => <Star key={name} on={on} />)}</span>;
+}
+
+/** The top of every page. Only pages below a main one pass `back`. */
+export function PageHead({ title, back, detail, children }: { title: ReactNode; back?: string; detail?: ReactNode; children?: ReactNode }) {
+  return (
+    <header className="page-head">
+      {back !== undefined && <button type="button" className="back" aria-label="Back" title="Back (Alt+Left)" onClick={() => goBack(back)}><Icon name="left" /></button>}
+      <div><h1>{title}</h1>{detail && <p>{detail}</p>}</div>
+      {children && <div className="end">{children}</div>}
+    </header>
+  );
+}
+
+/** The line under the chosen tab, which slides to the next one. */
+export function useInk(key: string) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const holder = ref.current;
+    if (!holder) return;
+    const place = () => {
+      const on = holder.querySelector<HTMLElement>('[data-on="true"]');
+      holder.style.setProperty('--ink-left', `${on ? on.offsetLeft + (on.offsetParent === holder ? 0 : (on.offsetParent as HTMLElement).offsetLeft) : 0}px`);
+      holder.style.setProperty('--ink-width', `${on?.offsetWidth ?? 0}px`);
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(holder);
+    for (const child of holder.children) observer.observe(child);
+    return () => observer.disconnect();
+  }, [key]);
+  return ref;
+}
+
+export function Tabs<T extends string>({ label, value, tabs, onChange, panel }: { label: string; value: T; tabs: readonly { id: T; label: ReactNode; icon?: IconName }[]; onChange: (id: T) => void; panel?: string }) {
+  const ref = useInk(value + tabs.length);
+  const move = (e: React.KeyboardEvent) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!step) return;
+    const next = tabs[(tabs.findIndex((t) => t.id === value) + step + tabs.length) % tabs.length]!;
+    onChange(next.id);
+    ref.current?.querySelector<HTMLElement>(`[data-tab="${next.id}"]`)?.focus();
+  };
+  return (
+    <div ref={ref as React.RefObject<HTMLDivElement | null>} className="tabs" role="tablist" aria-label={label} onKeyDown={move}>
+      {tabs.map((t) => <button key={t.id} type="button" role="tab" data-tab={t.id} data-on={t.id === value} aria-selected={t.id === value} tabIndex={t.id === value ? 0 : -1} aria-controls={panel} onClick={() => onChange(t.id)}>{t.icon && <Icon name={t.icon} />}{t.label}</button>)}
+      <span className="ink" aria-hidden="true" />
+    </div>
+  );
+}
+
+export const Pill = ({ level }: { level: Level | 'easy' | 'medium' | 'hard' }) => { const d = typeof level === 'number' ? DIFFICULTY[level] : level; return <span className={`pill ${d}`}>{d[0]!.toUpperCase() + d.slice(1)}</span>; };
+
+/** A thin line that fills once when it appears. */
+export const Meter = ({ value, color, label }: { value: number; color?: string; label?: string }) => (
+  <span className="meter" role="progressbar" aria-label={label ?? 'Progress'} aria-valuenow={Math.round(value * 100)} aria-valuemin={0} aria-valuemax={100}><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, value))})`, ...(color ? { background: `var(--${color})` } : {}) }} /></span>
+);
+
+export function StarButton({ kind, id, quiet = false }: { kind: 'question' | 'article' | 'lesson'; id: string; quiet?: boolean }) {
+  const { data } = useCall('stars.list', kind);
+  const set = useAction('stars.set');
+  const on = data?.includes(id) ?? false;
+  return <button type="button" className={`${quiet ? 'icon-button' : ''} star-button ${on ? 'on' : ''}`} aria-pressed={on} aria-label={quiet ? 'Star' : undefined} title={on ? 'Remove the star' : 'Star'} onClick={() => set.mutate({ kind, ref: id, on: !on })}><Icon name="star" />{!quiet && (on ? 'Starred' : 'Star')}</button>;
+}
+
+export function Switch({ label, hint, on, onChange }: { label: string; hint?: string; on: boolean; onChange: (on: boolean) => void }) {
+  return <label className="switch"><span><b>{label}</b>{hint && <small>{hint}</small>}</span><input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} /></label>;
 }

@@ -1,5 +1,6 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { startOf } from '../shared/scoring.ts';
 import type { Bridge, Input, Method, Results } from '../shared/api.ts';
 import type { ContentIndex, LessonMeta, Level, QuestionMeta } from '../shared/types.ts';
 
@@ -42,7 +43,9 @@ export function setIndex(index: ContentIndex) {
 /** The app shell loads the index before any screen renders. */
 export const content = () => lookup!;
 
-export const LEVELS: Record<Level, string> = { 1: 'Screen', 2: 'Working', 3: 'Senior', 4: 'Staff' };
+export const DIFFICULTY: Record<Level, 'easy' | 'medium' | 'hard'> = { 1: 'easy', 2: 'medium', 3: 'hard', 4: 'hard' };
+export const ORIGINS = { curriculum: 'From the curriculum', cobalt: 'Written for Cobalt', claude: 'Written by Claude' } as const;
+export const LEVELS: Record<Level, string> = { 1: 'Easy', 2: 'Medium', 3: 'Hard', 4: 'Expert' };
 
 export function duration(minutes: number): string {
   if (minutes < 60) return `${minutes} min`;
@@ -54,6 +57,22 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 
 // ---------- Address ----------
 
+/** Each page in the history has a number, so going back can restore where it was scrolled to. */
+const placeOf = () => (history.state as { place?: number } | null)?.place;
+let place = placeOf() ?? 0;
+let replacing = false;
+export const scrolls = new Map<number, number>();
+export const currentPlace = () => place;
+if (placeOf() === undefined) history.replaceState({ place }, '');
+// Registered before any screen listens, so the direction is known when the new page draws.
+addEventListener('hashchange', () => {
+  const next = placeOf() ?? (replacing ? place : place + 1);
+  replacing = false;
+  if (placeOf() === undefined) { history.replaceState({ place: next }, ''); scrolls.delete(next); }
+  document.documentElement.style.setProperty('--travel', next < place ? '-1' : '1');
+  place = next;
+});
+
 const subscribe = (changed: () => void) => { addEventListener('hashchange', changed); return () => removeEventListener('hashchange', changed); };
 
 export function useRoute(): { screen: string; id: string } {
@@ -62,6 +81,42 @@ export function useRoute(): { screen: string; id: string } {
   return { screen: screen || 'today', id: decodeURIComponent(id) };
 }
 export const go = (path: string) => { location.hash = `#/${path}`; };
+/** Changes a tab without adding a step to go back through. */
+export const swap = (path: string) => { if (location.hash !== `#/${path}`) { replacing = true; location.replace(`#/${path}`); } };
+export const goBack = (parent = 'today') => { if (place > 0) history.back(); else swap(parent); };
+
+const kept = new Map<string, unknown>();
+/** Leaves something for the next page to start with. */
+export const keep = (name: string, value: unknown) => { kept.set(name, value); };
+/** State that is still there when the owner comes back to the page. */
+export function useKept<T>(name: string, initial: T): [T, (value: T) => void] {
+  const [value, setValue] = useState<T>(() => (kept.has(name) ? kept.get(name) as T : initial));
+  return [value, (next) => { kept.set(name, next); setValue(next); }];
+}
+
+/** The list a question was opened from, so the next one can be offered. */
+let queue: string[] = [];
+export const setQueue = (ids: string[]) => { queue = ids; };
+export const nextInQueue = (id: string) => { const at = queue.indexOf(id); return at < 0 ? undefined : queue[at + 1]; };
+
+/** Where the thing a note or star belongs to can be opened. */
+export const routeOf = (item: string) => {
+  const kind = item.slice(0, item.indexOf('/'));
+  const id = item.slice(kind.length + 1);
+  return kind === 'video' ? `video/${id}` : `${kind === 'hackathon' ? 'hackathons' : kind}/${id}`;
+};
+export const noteRoute = (id: string) => `notes/${encodeURIComponent(id)}`;
+export const openLink = (url: string) => void call('app.openLink', url).catch((e: Error) => toast(e.message, 'error'));
+export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const totalPoints = (l: { level: number; into: number }) => startOf(l.level) + l.into;
+export const ago = (at: string | null) => {
+  if (!at) return 'never';
+  const minutes = Math.round((Date.now() - Date.parse(at)) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 36 * 60) return `${Math.round(minutes / 60)} h ago`;
+  return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+};
 
 // ---------- Messages ----------
 
@@ -126,7 +181,9 @@ export function useAutosave(text: string, what: string, write: (text: string) =>
     unsaved.add(save);
     return () => { unsaved.delete(save); void save(); };
   }, [save]);
-  return { status, save };
+  /** Takes text that is already saved, from outside. Refused while something here is not. */
+  const settle = useRef((next: string) => { if (latest.current.text !== saved.current) return false; saved.current = next; return true; }).current;
+  return { status, save, settle };
 }
 
 export function useTheme(): 'dark' | 'light' {

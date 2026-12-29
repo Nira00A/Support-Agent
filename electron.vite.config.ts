@@ -42,6 +42,6 @@ export default defineConfig({
   renderer: {
     root: 'src/renderer',
     plugins: [react()],
-    build: { rollupOptions: { input: 'src/renderer/index.html' }, chunkSizeWarningLimit: 4000 },
+    build: { minify: true, rollupOptions: { input: 'src/renderer/index.html' }, chunkSizeWarningLimit: 4000 },
   },
 });

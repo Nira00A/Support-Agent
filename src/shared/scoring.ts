@@ -41,7 +41,7 @@ export function streak(active: ReadonlySet<Day>, today: Day): number {
 }
 
 /** Points needed to reach a level: 0, 20, 60, 120, 200 and so on. */
-const startOf = (level: number) => 10 * level * (level - 1);
+export const startOf = (level: number) => 10 * level * (level - 1);
 
 export function levelOf(points: number): { level: number; into: number; size: number } {
   let level = 1;

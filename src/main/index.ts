@@ -118,7 +118,7 @@ else {
       location: new DataLocation(join(app.getPath('userData'), 'location.json'), process.env['COBALT_DATA_DIR'] ?? join(app.getPath('home'), 'Cobalt')),
       content: new ContentStore(join(resources, 'content')),
       checkScript: join(resources, 'exercise-check.py'),
-      online: () => ({ fetcher, claude, secrets, emit, leetSync: async (args) => (await import('./leetcode-sync.ts')).leetSync(args) }),
+      online: () => ({ fetcher, claude, secrets, emit, leetSync: async (args) => (await import('./leetcode-sync.ts')).leetSync(args, replies) }),
     });
     session.start();
     app.on('will-quit', () => session.close());

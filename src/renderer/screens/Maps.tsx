@@ -4,8 +4,9 @@ import {
 } from '@xyflow/react';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { CustomMap, CustomNode, LessonProgress, MapNodeKind, SearchHit } from '../../shared/types.ts';
-import { Confirm, Dialog, Empty } from '../components/ui.tsx';
-import { call, content, go, plural, toast, useAction, useAutosave, useCall } from '../lib.ts';
+import { Icon } from '../components/marks.tsx';
+import { Confirm, Dialog, Empty, PageHead } from '../components/ui.tsx';
+import { call, content, go, goBack, plural, toast, useAction, useAutosave, useCall } from '../lib.ts';
 
 const COLORS = ['blue', 'green', 'gold', 'red', 'grey'] as const;
 type MapNode = Node<Omit<CustomNode, 'id' | 'x' | 'y'>, 'item'>;
@@ -21,7 +22,7 @@ export function Maps() {
   if (!data) return null;
   return (
     <div className="page">
-      <header className="page-head row"><div><h1>My maps</h1><p>Draw your own roadmaps from lessons, topics, links and notes.</p></div><button type="button" className="primary" onClick={() => setCreating(true)}>New map</button></header>
+      <PageHead title="My maps" detail="Draw your own roadmaps from lessons, topics, links and notes."><button type="button" className="primary" onClick={() => setCreating(true)}>New map</button></PageHead>
       {data.length === 0 ? <Empty>No maps yet. Start one empty, or from your current path.</Empty> : (
         <ul className="rows">{data.map((m) => <li key={m.id}><a href={`#/map/${m.id}`}><span>{m.title}</span><span className="muted">{m.done} of {plural(m.nodes, 'item')} done</span></a><button type="button" className="quiet" onClick={() => setRemoving(m)}>Delete</button></li>)}</ul>
       )}
@@ -124,7 +125,7 @@ function Canvas({ map }: { map: CustomMap }) {
   return (
     <Progress.Provider value={progress ?? {}}>
       <div className="map-editor">
-        <header><a href="#/maps">My maps</a><input aria-label="Map name" value={title} onChange={(e) => setTitle(e.target.value)} /><span className="muted" role="status">{status}</span></header>
+        <header><button type="button" className="back" aria-label="Back" title="Back (Alt+Left)" onClick={() => goBack('maps')}><Icon name="left" /></button><input aria-label="Map name" value={title} onChange={(e) => setTitle(e.target.value)} /><span className="muted" role="status">{status}</span></header>
         <Palette onAdd={add} />
         <div ref={holder} className="map-canvas" onDrop={drop} onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }}>
           <ReactFlow<MapNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={(c) => setEdges((all) => addEdge({ ...c, id: crypto.randomUUID() }, all))}

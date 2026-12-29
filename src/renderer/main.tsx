@@ -1,15 +1,11 @@
-import '@fontsource/ibm-plex-mono/latin-400.css';
-import '@fontsource/ibm-plex-mono/latin-500.css';
-import '@fontsource/ibm-plex-mono/latin-600.css';
-import '@fontsource/ibm-plex-sans/latin-400.css';
-import '@fontsource/ibm-plex-sans/latin-400-italic.css';
-import '@fontsource/ibm-plex-sans/latin-600.css';
+import '@fontsource-variable/inter/index.css';
+import '@fontsource/departure-mono/latin-400.css';
 import './styles.css';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Component, StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
-import { queryClient, saveAll } from './lib.ts';
+import { queryClient, refresh, saveAll, toast } from './lib.ts';
 
 class ErrorScreen extends Component<{ children: ReactNode }, { error: Error | null }> {
   override state = { error: null as Error | null };
@@ -27,6 +23,10 @@ class ErrorScreen extends Component<{ children: ReactNode }, { error: Error | nu
 }
 
 window.cobalt.onClosing(saveAll);
+window.cobalt.onEvent((event) => {
+  if (event.type === 'changed') void (event.what === 'content' ? queryClient.invalidateQueries() : refresh());
+  if (event.type === 'notice') toast(event.text, event.tone);
+});
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode><QueryClientProvider client={queryClient}><ErrorScreen><App /></ErrorScreen></QueryClientProvider></StrictMode>,

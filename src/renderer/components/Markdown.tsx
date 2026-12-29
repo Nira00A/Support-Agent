@@ -28,7 +28,7 @@ const components: Components = {
     return <pre>{children}</pre>;
   },
   table: ({ children }) => <div className="table-scroll"><table>{children}</table></div>,
-  img: ({ src, alt }) => <img src={src} alt={alt ?? ''} loading="lazy" />,
+  img: ({ src, alt }) => (typeof src === 'string' && src.startsWith('cobalt://') ? <img src={src} alt={alt ?? ''} loading="lazy" /> : <span className="muted">[Picture not shown{alt ? `: ${alt}` : ''}]</span>),
 };
 
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
@@ -100,8 +100,8 @@ function Figure({ source }: { source: string }) {
 }
 
 const DIAGRAM_COLORS = {
-  dark: { background: '#141c2b', primaryColor: '#1c2a44', primaryTextColor: '#dbe4f3', primaryBorderColor: '#5b9dff', lineColor: '#8494ad', secondaryColor: '#22304a', tertiaryColor: '#182338', noteBkgColor: '#22304a', noteTextColor: '#dbe4f3' },
-  light: { background: '#ffffff', primaryColor: '#e4eefc', primaryTextColor: '#142036', primaryBorderColor: '#1f63d6', lineColor: '#5c6b85', secondaryColor: '#eef3fa', tertiaryColor: '#f4f7fc', noteBkgColor: '#eef3fa', noteTextColor: '#142036' },
+  dark: { background: '#0b0b0d', primaryColor: '#17171b', primaryTextColor: '#fafafa', primaryBorderColor: '#4d7dff', lineColor: '#8b8b95', secondaryColor: '#1c1c20', tertiaryColor: '#131316', noteBkgColor: '#1c1c20', noteTextColor: '#fafafa' },
+  light: { background: '#ffffff', primaryColor: '#eef2ff', primaryTextColor: '#09090b', primaryBorderColor: '#2453d6', lineColor: '#5b5b66', secondaryColor: '#f4f4f5', tertiaryColor: '#fafafa', noteBkgColor: '#f4f4f5', noteTextColor: '#09090b' },
 };
 
 /** Wide diagrams shrink this far, so their text stays readable, and then scroll. */
@@ -121,7 +121,7 @@ function Diagram({ source }: { source: string }) {
     void (async () => {
       try {
         const { default: mermaid } = await import('mermaid');
-        mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base', darkMode: theme === 'dark', themeVariables: { ...DIAGRAM_COLORS[theme], fontFamily: 'IBM Plex Sans', fontSize: '15px' }, suppressErrorRendering: true });
+        mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base', darkMode: theme === 'dark', themeVariables: { ...DIAGRAM_COLORS[theme], fontFamily: 'Inter Variable', fontSize: '15px' }, suppressErrorRendering: true });
         const result = await mermaid.render(id, source);
         if (current) setSvg(result.svg.replace(/max-width:\s*([\d.]+)px;?/, (_, px: string) => `max-width: ${px}px; width: 100%; min-width: ${Math.round(Number(px) * SMALLEST_SCALE)}px;`));
       } catch { if (current) setFailed(true); }

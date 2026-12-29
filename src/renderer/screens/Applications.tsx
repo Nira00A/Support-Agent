@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { formatDay, localDay } from '../../shared/dates.ts';
 import { APPLICATION_STATUSES, type Application, type ApplicationInput, type ApplicationStatus, type ImportResult, type Platform } from '../../shared/types.ts';
-import { Confirm, Dialog } from '../components/ui.tsx';
-import { call, content, go, plural, toast, useAction, useCall } from '../lib.ts';
+import { Confirm, Dialog, PageHead } from '../components/ui.tsx';
+import { call, content, plural, swap, toast, useAction, useCall } from '../lib.ts';
 
 const STATUS: Record<ApplicationStatus, string> = {
   saved: 'Saved', applied: 'Applied', assessment: 'Assessment', interview: 'Interview', offer: 'Offer', rejected: 'Rejected', withdrawn: 'Withdrawn',
@@ -29,18 +29,15 @@ export function Applications({ focus }: { focus: number | null }) {
   if (error) throw error;
   if (!list || !platforms) return null;
   const active = list.filter((a) => ['applied', 'assessment', 'interview'].includes(a.status)).length;
-  const close = () => { setEditing(null); if (focus) go('applications'); };
+  const close = () => { setEditing(null); if (focus) swap('jobs'); };
 
   return (
     <div className="page wide">
-      <header className="page-head row">
-        <div><h1>Applications</h1><p>{list.length ? `${active} in progress, ${list.length} in total` : 'Track every company you approach, whichever site you use.'}</p></div>
-        <div className="actions">
+      <PageHead title="Jobs" detail={list.length ? `${active} in progress, ${list.length} in total` : 'Track every company you approach, whichever site you use.'}>
           <button type="button" onClick={() => setSites(true)}>Edit sites</button>
           <button type="button" onClick={() => setImporting(true)}>Import CSV</button>
           <button type="button" disabled={!list.length} onClick={() => exported.mutate(undefined)}>Export CSV</button>
-        </div>
-      </header>
+      </PageHead>
       <div className="tools">
         <AddByLink platforms={platforms} onAdd={setEditing} />
         <JobSearch platforms={platforms} />
