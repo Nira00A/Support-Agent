@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { addDays, daysBetween, formatDay, localDay, weekday, type Day } from '../../shared/dates.ts';
 import type { CalendarItem, OwnEvent } from '../../shared/types.ts';
 import { Icon } from '../components/marks.tsx';
@@ -31,6 +31,9 @@ export function Calendar() {
   const [way, setWay] = useState(1);
   const [editing, setEditing] = useState<Draft | null>(null);
   const [drag, setDrag] = useState<{ item: CalendarItem; grabbed: number; over: Day | null } | null>(null);
+  // What is being dragged, known at once. The state above only draws it, and may come a moment later.
+  const held = useRef<{ item: CalendarItem; grabbed: number } | null>(null);
+  const letGo = () => { held.current = null; setDrag(null); };
   const [y, m] = today.split('-').map(Number) as [number, number];
   const first = localDay(new Date(y, m - 1 + offset, 1));
   const last = localDay(new Date(y, m + offset, 0));
@@ -46,7 +49,7 @@ export function Calendar() {
     const own = events?.find((e) => `event:${e.id}` === item.id);
     if (own) setEditing(own);
   };
-  const drop = (day: Day) => { if (drag) move.mutate({ id: drag.item.id, start: addDays(day, -drag.grabbed) }); setDrag(null); };
+  const drop = (day: Day) => { if (held.current) move.mutate({ id: held.current.item.id, start: addDays(day, -held.current.grabbed) }); letGo(); };
   const order = new Map((items ?? []).map((item, i) => [item.id, i]));
   const landing = drag?.over ? { from: addDays(drag.over, -drag.grabbed), to: addDays(drag.over, daysBetween(drag.item.start, drag.item.end) - drag.grabbed) } : null;
 
@@ -67,7 +70,7 @@ export function Calendar() {
                 <div key={week} className="week" role="group" aria-label={`Week of ${formatDay(week, { day: 'numeric', month: 'long' })}`} style={{ gridTemplateRows: `34px repeat(${Math.max(2, ...bars.map((b) => b.lane + 1))}, 32px) 10px` }}>
                   {Array.from({ length: 7 }, (_, i) => addDays(week, i)).map((day, i) => (
                     <button key={day} type="button" className={`day ${day === today ? 'today' : ''} ${day < first || day > last ? 'other' : ''} ${landing && day >= landing.from && day <= landing.to ? 'landing' : ''}`} style={{ gridColumn: i + 1 }} aria-label={`Add an event on ${formatDay(day, { day: 'numeric', month: 'long' })}`} aria-current={day === today ? 'date' : undefined}
-                      onClick={() => setEditing(blank(day))} onDragOver={(e) => { if (drag) { e.preventDefault(); if (drag.over !== day) setDrag({ ...drag, over: day }); } }} onDrop={(e) => { e.preventDefault(); drop(day); }}><b>{Number(day.slice(8))}</b></button>
+                      onClick={() => setEditing(blank(day))} onDragOver={(e) => { if (held.current) { e.preventDefault(); if (drag?.over !== day) setDrag({ ...held.current, over: day }); } }} onDrop={(e) => { e.preventDefault(); drop(day); }}><b>{Number(day.slice(8))}</b></button>
                   ))}
                   {bars.map(({ item, from, to, lane, order: n }) => {
                     const length = to - from + 1;
@@ -80,9 +83,10 @@ export function Calendar() {
                           e.dataTransfer.effectAllowed = 'move';
                           e.dataTransfer.setData('text/plain', item.title);
                           const grabbed = daysBetween(item.start, addDays(week, from + inBar));
+                          held.current = { item, grabbed };
                           // Chromium cancels a drag if the page changes in the same moment.
-                          setTimeout(() => setDrag({ item, grabbed, over: null }));
-                        }} onDragEnd={() => setDrag(null)}>
+                          setTimeout(() => { if (held.current) setDrag((now) => now ?? { item, grabbed, over: null }); });
+                        }} onDragEnd={letGo}>
                         <span>{item.title}</span>{item.progress !== null && <i style={{ transform: `scaleX(${item.progress})` }} />}
                       </button>
                     );

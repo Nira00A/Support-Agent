@@ -63,6 +63,15 @@ test('calendar: add an event, drag it to another day, change it, delete it', asy
   const cell = page.getByRole('button', { name: `Add an event on ${formatDay(addDays(middle, 1), { day: 'numeric', month: 'long' })}`, exact: true });
   await bar.dragTo(cell);
   await expect(bar).toHaveAttribute('title', new RegExp(formatDay(addDays(middle, 1))));
+  // A drag so quick that the page has had no time to redraw since it began.
+  await page.evaluate(([from, to]) => {
+    const dataTransfer = new DataTransfer();
+    const { left, top } = from!.getBoundingClientRect();
+    const send = (el: Element, type: string) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer, clientX: left + 5, clientY: top + 5 }));
+    send(from!, 'dragstart'); send(to!, 'dragover'); send(to!, 'drop'); send(from!, 'dragend');
+  }, [await bar.elementHandle(), await page.getByRole('button', { name: `Add an event on ${formatDay(addDays(middle, 2), { day: 'numeric', month: 'long' })}`, exact: true }).elementHandle()] as const);
+  await expect(bar).toHaveAttribute('title', new RegExp(formatDay(addDays(middle, 2))));
+  await expect(bar).not.toHaveClass(/moving/);
   await bar.click();
   await page.getByRole('slider').fill('40');
   await page.getByRole('button', { name: 'Save event' }).click();
