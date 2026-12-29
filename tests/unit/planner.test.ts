@@ -80,6 +80,25 @@ describe('today', () => {
     expect(s.today.get().items[0]).toMatchObject({ id: lesson.id, minutes: 90 - lesson.minutes });
   });
 
+  it('keeps finished work when the plan is rebuilt, and fills only the time left', () => {
+    const s = setup();
+    const before = s.today.get();
+    const lesson = before.items.find((i) => i.kind === 'lesson')!;
+    const question = before.items.find((i) => i.kind === 'question')!;
+    s.today.tick(lesson.id, true);
+    s.learning.answerQuestion(question.id, 'solid', '');
+    s.today.replan();
+    const after = s.today.get();
+    const done = after.items.filter((i) => i.done).map((i) => i.id);
+    expect(done).toEqual([lesson.id, question.id]);
+    expect(sum(after.items)).toBeLessThanOrEqual(120);
+    expect(new Set(after.items.map((i) => i.id)).size).toBe(after.items.length);
+    // The ticked share still counts tomorrow.
+    s.goTo('2026-12-30');
+    const next = s.today.get().items.find((i) => i.id === lesson.id);
+    expect(next?.minutes ?? 0).toBeLessThanOrEqual(content().lesson(lesson.id).minutes - lesson.minutes);
+  });
+
   it('repeats no daily question until all 180 are used', () => {
     const s = setup();
     const seen = new Set<string>();

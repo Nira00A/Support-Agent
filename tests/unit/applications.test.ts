@@ -61,6 +61,14 @@ describe('applications', () => {
     expect(s.activity.days('2026-01-01', '2026-12-31')).toEqual([{ day: '2026-12-20', points: 1 }]);
   });
 
+  it('counts a new application even after the latest one was deleted', () => {
+    const s = setup();
+    s.applications.remove(s.applications.save(app()));
+    s.goTo('2026-12-30');
+    s.applications.save(app({ company: 'Beta' }));
+    expect(s.activity.day('2026-12-30').map((e) => e.kind)).toEqual(['application-sent']);
+  });
+
   it('refuses an empty company and a link that is not a web address', () => {
     const { applications: a } = setup();
     expect(() => a.save(app({ company: '  ' }))).toThrow(/company/);

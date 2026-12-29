@@ -56,7 +56,7 @@ const MIGRATIONS = [
     ('Company site', '', '', '');
 
   CREATE TABLE applications (
-    id INTEGER PRIMARY KEY, platform_id INTEGER NOT NULL REFERENCES platforms (id),
+    id INTEGER PRIMARY KEY AUTOINCREMENT, platform_id INTEGER NOT NULL REFERENCES platforms (id),
     company TEXT NOT NULL, role TEXT NOT NULL, status TEXT NOT NULL, applied_on TEXT,
     location TEXT NOT NULL, link TEXT NOT NULL, contact TEXT NOT NULL,
     next_step TEXT NOT NULL, next_step_on TEXT, notes TEXT NOT NULL, updated_on TEXT NOT NULL
@@ -66,6 +66,9 @@ const MIGRATIONS = [
 ];
 
 export class DamagedDatabaseError extends Error {}
+/** SQLITE_CORRUPT and SQLITE_NOTADB. Anything else, such as a locked file, is not damage. */
+const DAMAGE_CODES = [11, 26];
+const isDamage = (error: unknown) => DAMAGE_CODES.includes(((error as { errcode?: number }).errcode ?? 0) & 0xff);
 
 export class Db {
   readonly dir: string;
@@ -84,12 +87,12 @@ export class Db {
     try {
       raw = new DatabaseSync(file, { timeout: 5000 });
       const check = raw.prepare('PRAGMA quick_check(1)').get() as { quick_check: string };
-      if (check.quick_check !== 'ok') throw new Error(check.quick_check);
+      if (check.quick_check !== 'ok') throw new DamagedDatabaseError(check.quick_check);
       raw.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;');
     } catch (error) {
       raw?.close();
-      if (!existed) throw error;
-      throw new DamagedDatabaseError('The database cannot be read.', { cause: error });
+      if (existed && isDamage(error)) throw new DamagedDatabaseError('The database cannot be read.', { cause: error });
+      throw error;
     }
     const db = new Db(dir, raw);
     try {

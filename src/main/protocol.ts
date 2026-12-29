@@ -45,10 +45,11 @@ export function serveFiles(dirs: { app: string; content: string; resources: stri
 
 /** Release 1 needs no network, so every web request is refused. */
 export function blockNetwork(devServer: string | undefined): void {
+  // First, because creating the session starts a download of spelling dictionaries.
+  session.defaultSession.setSpellCheckerDictionaryDownloadURL('cobalt://none/');
+  session.defaultSession.setSpellCheckerEnabled(false);
   const allowed = devServer ? new URL(devServer).host : null;
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, ({ url }, done) => done({ cancel: new URL(url).host !== allowed }));
-  // The browser engine would otherwise fetch spelling dictionaries by itself.
-  session.defaultSession.setSpellCheckerEnabled(false);
   session.defaultSession.setPermissionRequestHandler((_contents, permission, done) => done(permission === 'clipboard-sanitized-write'));
   session.defaultSession.setPermissionCheckHandler((_contents, permission) => permission === 'clipboard-sanitized-write');
 }

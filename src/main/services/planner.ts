@@ -10,6 +10,8 @@ export interface PlanInput {
   day: Day;
   interviewOn: Day | null;
   minutesPerDay: number;
+  /** What is left of today, when part of it is already done. */
+  minutesToday?: number;
   /** In path order, with the minutes still to do. */
   lessons: { id: string; title: string; minutes: number }[];
   /** Due today, oldest first. */
@@ -47,7 +49,8 @@ export function forecast(input: PlanInput): Forecast & { questions: PlanInput['q
 
 export function planDay(input: PlanInput): PlanItem[] {
   const items: PlanItem[] = [];
-  let left = input.minutesPerDay;
+  const today = input.minutesToday ?? input.minutesPerDay;
+  let left = today;
   if (input.daily && left >= DAILY_MINUTES) left -= DAILY_MINUTES;
 
   const { questions } = forecast(input);
@@ -82,6 +85,6 @@ export function planDay(input: PlanInput): PlanItem[] {
   if (last && full && left > 0) last.minutes = Math.min(full, last.minutes + left);
 
   items.push(...lessonItems, ...chosen);
-  if (input.daily && input.minutesPerDay >= DAILY_MINUTES) items.push({ kind: 'daily', id: input.daily.id, title: input.daily.title, minutes: DAILY_MINUTES });
+  if (input.daily && today >= DAILY_MINUTES) items.push({ kind: 'daily', id: input.daily.id, title: input.daily.title, minutes: DAILY_MINUTES });
   return items;
 }

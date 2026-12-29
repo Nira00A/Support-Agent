@@ -55,7 +55,7 @@ export function registerBridge(session: Session, getWindow: () => BrowserWindow 
     'storage.useExisting': (target) => {
       const check = session.location.check(target);
       if (check.status !== 'existing') throw new Error('That folder has no Cobalt data.');
-      return session.open(check.target);
+      return session.switchTo(check.target);
     },
     'storage.openFolder': async () => {
       const problem = await shell.openPath(session.state.dir);

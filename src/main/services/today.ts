@@ -68,8 +68,25 @@ export class Today {
     this.#save(day, { ...plan, ticked: done ? [...ticked, lessonId] : ticked });
   }
 
-  /** Forgets today's plan, so the next look builds one from the new settings. */
-  replan(): void { this.#db.run('DELETE FROM day_plans WHERE day = ?', localDay(this.#now())); }
+  /** Builds today's plan again from the current settings. Finished work stays, and only the time left is filled. */
+  replan(): void {
+    const day = localDay(this.#now());
+    const stored = this.#stored(day);
+    if (!stored) return;
+    const done = this.get().items.filter((i) => i.done);
+    const kept = stored.items.filter((i) => done.some((d) => d.id === i.id));
+    const finished = new Set(kept.map((i) => i.id));
+    const input = this.#input(day, this.#settings.get());
+    const rest = planDay({
+      ...input,
+      minutesToday: Math.max(0, input.minutesPerDay - kept.reduce((sum, i) => sum + i.minutes, 0)),
+      lessons: input.lessons.filter((l) => !finished.has(l.id)),
+      reviews: input.reviews.filter((r) => !finished.has(r.id)),
+      questions: input.questions.filter((q) => !finished.has(q.id)),
+      daily: input.daily && !finished.has(input.daily.id) ? input.daily : null,
+    });
+    this.#save(day, { items: [...kept, ...rest], ticked: stored.ticked.filter((id) => finished.has(id)) });
+  }
 
   isTodaysQuestion(id: string): boolean { return this.#dailyQuestion(localDay(this.#now()))?.id === id; }
 

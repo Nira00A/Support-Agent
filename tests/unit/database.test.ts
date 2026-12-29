@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DamagedDatabaseError, Db, listBackups, restoreBackup } from '../../src/main/services/database.ts';
@@ -38,6 +38,15 @@ describe('database', () => {
     expect(value(db)).toBe('old');
     db.close();
     expect(() => Db.open(dir, at(4), [first])).toThrow(/newer version/);
+  });
+
+  it('does not call a file damaged when it only cannot be opened', () => {
+    const dir = tempDir();
+    mkdirSync(join(dir, 'cobalt.db'));
+    let error: unknown;
+    try { Db.open(dir); } catch (e) { error = e; }
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(DamagedDatabaseError);
   });
 
   it('keeps the last 14 backups and makes one a day', () => {

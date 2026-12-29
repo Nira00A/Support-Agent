@@ -45,11 +45,25 @@ export class Session {
       const db = Db.open(dir);
       this.#services = createServices({ db, content: this.content, checkScript: this.#checkScript });
       this.location.use(dir);
-      db.backupOncePerDay();
+      // A full disk must not lock the owner out of the data that is there.
+      try { db.backupOncePerDay(); } catch (error) { console.error('daily backup:', error); }
       return (this.#state = { status: 'ready', dir });
     } catch (error) {
       if (!(error instanceof DamagedDatabaseError)) throw error;
       return (this.#state = { status: 'damaged', dir, backups: listBackups(dir) });
+    }
+  }
+
+  /** Changes to another folder with Cobalt data. If it cannot be opened, the folder in use stays open. */
+  switchTo(dir: string): StorageState {
+    if (this.#state.status !== 'ready') return this.open(dir);
+    const current = this.#state.dir;
+    try {
+      if (this.open(dir).status === 'damaged') throw new Error(`The data in ${dir} is damaged, so Cobalt still uses ${current}.`);
+      return this.#state;
+    } catch (error) {
+      this.open(current);
+      throw error;
     }
   }
 

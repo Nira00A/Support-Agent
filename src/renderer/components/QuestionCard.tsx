@@ -21,7 +21,7 @@ export function QuestionCard({ id, onRated, compact = false }: { id: string; onR
   if (error) return <p className="notice">{error.message}</p>;
   if (!question) return null;
 
-  const rate = (rating: Rating) => { setRated(rating); answer.mutate({ id, rating, text }); };
+  const rate = (rating: Rating) => { setRated(rating); answer.mutate({ id, rating, text }, { onError: () => setRated(null) }); };
   return (
     <article className="question">
       <header>
