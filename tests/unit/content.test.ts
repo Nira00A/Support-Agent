@@ -1,6 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import katex from 'katex';
+import remarkMath from 'remark-math';
+import remarkParse from 'remark-parse';
+import { unified } from 'unified';
 import { describe, expect, it } from 'vitest';
+import { escapePrices } from '../../tools/prices.ts';
 import { content, contentDir } from './helpers.ts';
 
 const { index } = content();
@@ -49,5 +54,32 @@ describe('content pack', () => {
     expect(content().search('self attention')[0]?.title).toMatch(/Self-Attention/i);
     expect(content().search('   ')).toEqual([]);
     expect(content().search('zzzznothing')).toEqual([]);
+  });
+});
+
+describe('formulas and prices', () => {
+  it('tells money from formulas', () => {
+    expect(escapePrices('$1,000-$100,000+ per run')).toBe('\\$1,000-\\$100,000+ per run');
+    expect(escapePrices('from $5 to $10, then ($2.50/$10.00)')).toBe('from \\$5 to \\$10, then (\\$2.50/\\$10.00)');
+    expect(escapePrices('costs $3/M in|$15/M out')).not.toMatch(/(?<!\\)\$/);
+    for (const same of ['$x_i$ and $O(n)$', '$2n$ rows', '`$5` stays', '$$a + b$$', 'cost $\\$5$']) expect(escapePrices(same)).toBe(same);
+  });
+
+  it('draws every formula in the curriculum', { timeout: 60_000 }, () => {
+    const parser = unified().use(remarkParse).use(remarkMath);
+    const problems: string[] = [];
+    let count = 0;
+    const visit = (node: { type: string; value?: string; lang?: string | null; children?: unknown[] }, file: string) => {
+      if (node.type === 'inlineMath' || node.type === 'math' || (node.type === 'code' && node.lang === 'math')) {
+        count++;
+        try { katex.renderToString(node.value!, { displayMode: node.type !== 'inlineMath', strict: false }); } catch (e) { problems.push(`${file}: ${node.value} (${(e as Error).message})`); }
+      }
+      for (const child of node.children ?? []) visit(child as typeof node, file);
+    };
+    const check = (text: string, file: string) => { if (/\$|^```math/m.test(text)) visit(parser.parse(text) as Parameters<typeof visit>[0], file); };
+    for (const l of index.lessons) check(content().lessonBody(l.id), l.id);
+    for (const q of index.questions) for (const part of content().question(q.id).answer) check(part.body, q.id);
+    expect(count).toBeGreaterThan(3000);
+    expect(problems).toEqual([]);
   });
 });

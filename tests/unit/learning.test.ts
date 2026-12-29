@@ -128,3 +128,14 @@ it('scores a topic only after five attempts', () => {
   s.learning.answerQuestion(ids[4]!, 'missed', '');
   expect(rag()).toMatchObject({ attempts: 5, solid: 0.8 });
 });
+
+it('adds foundation lessons only for areas below 3 of 4', () => {
+  const s = setup();
+  const right = s.learning.placementQuestions().map((q) => q.question.correct);
+  expect(right).toHaveLength(20);
+  expect(s.learning.gradePlacement(right).foundations).toEqual([]);
+  const answers = right.map((c, i) => (i === 0 || i === 4 || i === 5 ? null : c)); // software 3 of 4, maths 2 of 4
+  const result = s.learning.gradePlacement(answers);
+  expect(result.areas.map((a) => a.score)).toEqual([3, 2, 4, 4, 4]);
+  expect(result.foundations.map((l) => l.phase)).toEqual([1, 1, 1, 1, 1]);
+});

@@ -9,6 +9,7 @@ import { basename, dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { SECTION_QUESTIONS } from '../src/shared/scoring.ts';
+import { escapePrices } from './prices.ts';
 import type {
   AnswerPart, ContentIndex, ExerciseMeta, Level, LessonMeta, Phase, PlacementArea, Question, QuizQuestion, Role, Topic,
 } from '../src/shared/types.ts';
@@ -52,7 +53,7 @@ function fetchSource() {
 function rewriteLinks(markdown: string, fileDir: string, lessonIds: ReadonlySet<string>): string {
   return markdown
     .split(/(^```[\s\S]*?^```\s*$)/m)
-    .map((part, i) => (i % 2 ? part : part.replace(/(!?)\[((?:[^\]\\]|\\.)*)\]\(([^)\s]+)\)/g, (whole, bang: string, label: string, url: string) => {
+    .map((part, i) => (i % 2 ? part : escapePrices(part).replace(/(!?)\[((?:[^\]\\]|\\.)*)\]\(([^)\s]+)\)/g, (whole, bang: string, label: string, url: string) => {
       if (/^([a-z]+:|#)/i.test(url)) return whole;
       const [path = '', hash] = url.split('#');
       const target = posix.normalize(posix.join(fileDir, path)).replace(/\/$/, '');
@@ -110,12 +111,14 @@ function buildLessons(ids: string[], phases: Phase[], topicOf: (phase: number, l
       .replace(/^# .+\n/m, '')
       .replace(/^> .+(?:\n> .+)*\n/m, '')
       .replace(/^\*\*(Type|Languages?|Time):\*\*.*\n/gm, '')
+      // Keep "Prerequisites" and "Related" on lines of their own.
+      .replace(/^(\*\*[^*\n]+:\*\*.*[^\s\\])(?=\n\*\*[^*\n]+:\*\*)/gm, '$1\\')
       .trim();
     const target = join(out, 'lessons', `${id.slice(7).replace('/', '__')}.md`);
     writeFileSync(target, rewriteLinks(body, `${id}/docs`, idSet));
     if (existsSync(join(src, id, 'assets'))) cpSync(join(src, id, 'assets'), join(out, 'assets', id, 'assets'), { recursive: true });
     return {
-      id, phase, number, title, summary, minutes: minutesOf(text, id), topic: topicOf(phase, number), hasQuiz: quiz !== null,
+      id, phase, number, title, summary: escapePrices(summary), minutes: minutesOf(text, id), topic: topicOf(phase, number), hasQuiz: quiz !== null,
       exercises: exercises.filter((e) => e.lesson === id).map((e) => e.id),
     };
   });
@@ -227,10 +230,14 @@ function buildRoles(ids: ReadonlySet<string>): Role[] {
   });
 }
 
-function buildExercises(): ExerciseMeta[] {
+function buildExercises(lessonIds: ReadonlySet<string>): ExerciseMeta[] {
   return dirs('practice').filter((d) => !d.startsWith('_')).map((id) => {
     const meta = JSON.parse(read('practice', id, 'meta.json')) as ExerciseMeta;
     cpSync(join(src, 'practice', id), join(out, 'exercises', id), { recursive: true, filter: (p) => basename(p) !== 'mutants' });
+    for (const name of ['problem.md', 'hints.md', 'notes.md']) {
+      const file = join(out, 'exercises', id, name);
+      if (existsSync(file)) writeFileSync(file, rewriteLinks(readFileSync(file, 'utf8'), `practice/${id}`, lessonIds));
+    }
     return { id, title: meta.title, summary: meta.summary, difficulty: meta.difficulty, minutes: meta.minutes, lesson: meta.lesson };
   });
 }
@@ -276,7 +283,7 @@ const topicOf = (phase: number, lesson: number) => {
 
 const ids = lessonIds();
 const idSet = new Set(ids);
-const exercises = buildExercises();
+const exercises = buildExercises(new Set(ids));
 const { lessons, quizzes, figures } = buildLessons(ids, phaseDefaults, topicOf, exercises);
 const questions = buildQuestions(idSet);
 if (new Set(questions.map((q) => q.id)).size !== questions.length) fail('Two questions share an id');

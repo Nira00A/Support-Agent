@@ -1,6 +1,7 @@
 import { addDays, localDay, type Day } from '../../shared/dates.ts';
 import { QUIZ_PASS, REVIEW_STEPS } from '../../shared/scoring.ts';
 import type { LessonProgress, MapStage, QuizResult, Rating, Settings, TopicStrength } from '../../shared/types.ts';
+import type { PlacementQuestion, PlacementResult } from '../../shared/api.ts';
 import type { Activity, Clock } from './activity.ts';
 import { DEV_TOPIC, type ContentStore } from './content.ts';
 import type { Db } from './database.ts';
@@ -133,6 +134,23 @@ export class Learning {
         };
       }),
     }));
+  }
+
+  /** The first question of each placement quiz. */
+  placementQuestions(): PlacementQuestion[] {
+    return this.#content.index.placement.flatMap((area) => area.quizzes.map((id) => ({ area: area.title, question: this.#content.quiz(id)![0]! })));
+  }
+
+  /** An area scoring below 3 of 4 adds its foundation lessons. An unanswered question counts as wrong. */
+  gradePlacement(answers: readonly (number | null)[]): PlacementResult {
+    let next = 0;
+    const areas = this.#content.index.placement.map((area) => ({
+      area, score: area.quizzes.filter((id) => this.#content.quiz(id)![0]!.correct === answers[next++]).length,
+    }));
+    return {
+      areas: areas.map(({ area, score }) => ({ title: area.title, score, total: area.quizzes.length })),
+      foundations: areas.filter(({ area, score }) => score < area.quizzes.length * 0.75).flatMap(({ area }) => area.lessons.map((id) => this.#content.lesson(id))),
+    };
   }
 
   strengths(settings: Settings): TopicStrength[] {

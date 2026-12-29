@@ -34,7 +34,9 @@ export class DataLocation {
   resolve(): Resolved {
     const saved = this.#read();
     if (saved) return { status: existsSync(join(saved, DB_NAME)) ? 'ready' : 'missing', dir: saved };
-    return { status: existsSync(join(this.#fallback, DB_NAME)) ? 'ready' : 'new', dir: this.#fallback };
+    if (existsSync(join(this.#fallback, DB_NAME))) return { status: 'ready', dir: this.#fallback };
+    // An unreadable record means there was data somewhere, so ask before starting empty.
+    return { status: existsSync(this.#pointer) ? 'missing' : 'new', dir: this.#fallback };
   }
 
   use(dir: string): void {
@@ -53,7 +55,8 @@ export class DataLocation {
 
   /** Checks a chosen folder. If it holds other files, a "Cobalt" folder inside it is used. */
   check(chosen: string): MoveCheck {
-    const source = realpathSync(this.resolve().dir);
+    const current = this.resolve().dir;
+    const source = existsSync(current) ? realpathSync(current) : resolve(current);
     let target = resolve(chosen);
     const refuse = (reason: string): MoveCheck => ({ status: 'refused', target, reason });
     if (existsSync(target) && !statSync(target).isDirectory()) return refuse('That is a file. Choose a folder.');
@@ -65,7 +68,7 @@ export class DataLocation {
     if (existsSync(join(target, DB_NAME))) return { status: 'existing', target };
     if (hasFiles(target)) return refuse(`${target} already holds other files. Choose an empty folder.`);
 
-    const files = listFiles(source);
+    const files = existsSync(source) ? listFiles(source) : [];
     const bytes = files.reduce((sum, f) => sum + statSync(join(source, f)).size, 0);
     const disk = statfsSync(nearestExisting(target));
     if (disk.bavail * disk.bsize < bytes + SPARE_BYTES) return refuse('There is not enough free space on that drive.');

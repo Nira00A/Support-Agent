@@ -73,6 +73,8 @@ export class Today {
 
   isTodaysQuestion(id: string): boolean { return this.#dailyQuestion(localDay(this.#now()))?.id === id; }
 
+  today(): Day { return localDay(this.#now()); }
+
   readLog(day: Day): string {
     const file = this.#logFile(day);
     return existsSync(file) ? readFileSync(file, 'utf8') : '';

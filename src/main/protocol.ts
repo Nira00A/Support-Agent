@@ -1,0 +1,54 @@
+import { readFile } from 'node:fs/promises';
+import { extname, resolve, sep } from 'node:path';
+import { protocol, session } from 'electron';
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
+  '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf',
+};
+
+const APP_POLICY = [
+  "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' cobalt://content data:", "font-src 'self' data:",
+  "connect-src 'self'", 'frame-src cobalt://content', "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+].join('; ');
+// Lesson figures run code from the curriculum, so their page can draw and nothing else.
+const FRAME_POLICY = [
+  "default-src 'none'", 'script-src cobalt://content/figures/', "style-src 'unsafe-inline'", 'img-src data:', "base-uri 'none'", "form-action 'none'",
+].join('; ');
+
+/** Must run before the app is ready. */
+export function registerScheme(): void {
+  protocol.registerSchemesAsPrivileged([{ scheme: 'cobalt', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+}
+
+/** Serves the interface from cobalt://app and the curriculum from cobalt://content. */
+export function serveFiles(dirs: { app: string; content: string; resources: string }): void {
+  protocol.handle('cobalt', async (request) => {
+    const url = new URL(request.url);
+    let path: string;
+    try { path = decodeURIComponent(url.pathname).replace(/^\/+/, ''); } catch { return new Response(null, { status: 400 }); }
+    const isFrame = url.host === 'content' && /^figures\/frame\.(html|js)$/.test(path);
+    const root = isFrame ? dirs.resources : url.host === 'app' ? dirs.app : url.host === 'content' && /^(assets|figures)\//.test(path) ? dirs.content : null;
+    const file = root && resolve(root, isFrame ? path.replace('figures/', 'figure-') : path);
+    if (!root || !file || !file.startsWith(resolve(root) + sep)) return new Response(null, { status: 404 });
+    try {
+      const type = TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream';
+      const headers: Record<string, string> = { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff' };
+      if (type.startsWith('text/html')) headers['Content-Security-Policy'] = isFrame ? FRAME_POLICY : APP_POLICY;
+      return new Response(new Uint8Array(await readFile(file)), { headers });
+    } catch {
+      return new Response(null, { status: 404 });
+    }
+  });
+}
+
+/** Release 1 needs no network, so every web request is refused. */
+export function blockNetwork(devServer: string | undefined): void {
+  const allowed = devServer ? new URL(devServer).host : null;
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, ({ url }, done) => done({ cancel: new URL(url).host !== allowed }));
+  // The browser engine would otherwise fetch spelling dictionaries by itself.
+  session.defaultSession.setSpellCheckerEnabled(false);
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, done) => done(permission === 'clipboard-sanitized-write'));
+  session.defaultSession.setPermissionCheckHandler((_contents, permission) => permission === 'clipboard-sanitized-write');
+}

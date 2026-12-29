@@ -1,14 +1,13 @@
 import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { extname, isAbsolute, join } from 'node:path';
+import type { ExerciseView } from '../../shared/api.ts';
 import type { Editor, ExerciseMeta } from '../../shared/types.ts';
 import type { Activity, Clock } from './activity.ts';
 import type { ContentStore } from './content.ts';
 import type { Db } from './database.ts';
 
 const CHECK_FILES = ['meta.json', 'tests.py', 'fixtures.json', 'support.py'];
-
-export interface ExerciseView extends ExerciseMeta { passed: boolean; problem: string; hints: string; solution: string; notes: string }
 
 export class Exercises {
   readonly #db: Db;

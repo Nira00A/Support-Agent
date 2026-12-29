@@ -33,6 +33,7 @@ describe('finding the data folder', () => {
     location.use(home);
     writeFileSync(pointer, '{ half');
     expect(location.resolve()).toEqual({ status: 'ready', dir: home });
+    expect(new DataLocation(pointer, join(root, 'none')).resolve().status).toBe('missing');
   });
 });
 
@@ -52,6 +53,11 @@ describe('checking a new folder', () => {
     mkdirSync(join(root, 'D', 'Cobalt'), { recursive: true });
     writeFileSync(join(root, 'D', 'Cobalt', 'other.txt'), 'x');
     expect(location.check(join(root, 'D'))).toMatchObject({ status: 'refused', reason: expect.stringContaining('empty') });
+  });
+  it('works while the current folder is missing, so another can be chosen', () => {
+    location.use(join(root, 'E', 'Cobalt'));
+    expect(location.check(home)).toEqual({ status: 'existing', target: home });
+    expect(location.check(join(root, 'D'))).toMatchObject({ status: 'ok', files: 0 });
   });
   it('recognises existing Cobalt data', () => {
     mkdirSync(join(root, 'D'));

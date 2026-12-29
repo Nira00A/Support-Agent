@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      :root {
+        --font-mono: ui-monospace, Consolas, monospace;
+        --font-body: system-ui, "Segoe UI", sans-serif;
+        --bg: #0e1420; --bg-surface: #141c2b; --ink: #dbe4f3; --ink-soft: #b4c1d6; --ink-mute: #8494ad;
+        --rule: #dbe4f3; --rule-soft: #25324a; --blueprint: #5b9dff; --warn: #e8b84a;
+      }
+      :root.light {
+        --bg: #f4f7fc; --bg-surface: #ffffff; --ink: #142036; --ink-soft: #3b4a63; --ink-mute: #5c6b85;
+        --rule: #142036; --rule-soft: #cdd8e8; --blueprint: #1f63d6; --warn: #8a5f00;
+      }
+      body { margin: 0; background: var(--bg-surface); color: var(--ink); font-family: var(--font-body); }
+      #root { overflow: hidden; }
+      #root .lf { margin: 0 !important; border: 0 !important; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script src="cobalt://content/figures/lesson-figures.js"></script>
+    <script src="cobalt://content/figures/figure-manifest.js"></script>
+    <script src="cobalt://content/figures/frame.js"></script>
+  </body>
+</html>
