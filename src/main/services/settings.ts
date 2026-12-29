@@ -10,6 +10,15 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'dark',
   editor: '',
   foundations: [],
+  leetcodeInPlan: true,
+  leetcodeUser: '',
+  newsOn: true,
+  newsSummaries: true,
+  hackathonsOn: true,
+  hackathonIdeas: true,
+  claudeNotes: true,
+  claudeJobs: true,
+  claudeTold: false,
 };
 
 export class SettingsStore {

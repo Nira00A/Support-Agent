@@ -1,0 +1,184 @@
+{
+  "id": "3be49593-637d-4a2b-82a0-f1535058304f",
+  "title": "Week one",
+  "nodes": [
+    {
+      "id": "n1",
+      "kind": "lesson",
+      "ref": "phases/11-llm-engineering/01-prompt-engineering",
+      "label": "Prompt Engineering: Techniques & Patterns",
+      "color": "blue",
+      "done": false,
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "n2",
+      "kind": "lesson",
+      "ref": "phases/11-llm-engineering/03-structured-outputs",
+      "label": "Structured Outputs: JSON, Schema Validation, Constrained Decoding",
+      "color": "blue",
+      "done": false,
+      "x": 260,
+      "y": 0
+    },
+    {
+      "id": "n3",
+      "kind": "lesson",
+      "ref": "phases/11-llm-engineering/04-embeddings",
+      "label": "Embeddings & Vector Representations",
+      "color": "blue",
+      "done": false,
+      "x": 520,
+      "y": 0
+    },
+    {
+      "id": "n4",
+      "kind": "lesson",
+      "ref": "phases/11-llm-engineering/05-context-engineering",
+      "label": "Context Engineering: Windows, Budgets, Memory, and Retrieval",
+      "color": "blue",
+      "done": false,
+      "x": 780,
+      "y": 0
+    },
+    {
+      "id": "n5",
+      "kind": "lesson",
+      "ref": "phases/11-llm-engineering/06-rag",
+      "label": "RAG (Retrieval-Augmented Generation)",
+      "color": "blue",
+      "done": false,
+      "x": 780,
+      "y": 150
+    },
+    {
+      "id": "n6",
+      "kind": "lesson",
+      "ref": "phases/11-llm-engineering/09-function-calling",
+      "label": "Function Calling & Tool Use",
+      "color": "blue",
+      "done": false,
+      "x": 520,
+      "y": 150
+    },
+    {
+      "id": "n7",
+      "kind": "lesson",
+      "ref": "phases/11-llm-engineering/10-evaluation",
+      "label": "Evaluation & Testing LLM Applications",
+      "color": "blue",
+      "done": false,
+      "x": 260,
+      "y": 150
+    },
+    {
+      "id": "n8",
+      "kind": "lesson",
+      "ref": "phases/11-llm-engineering/11-caching-cost",
+      "label": "Caching, Rate Limiting & Cost Optimization",
+      "color": "blue",
+      "done": false,
+      "x": 0,
+      "y": 150
+    },
+    {
+      "id": "n9",
+      "kind": "lesson",
+      "ref": "phases/11-llm-engineering/12-guardrails",
+      "label": "Guardrails, Safety & Content Filtering",
+      "color": "blue",
+      "done": false,
+      "x": 0,
+      "y": 300
+    },
+    {
+      "id": "n10",
+      "kind": "lesson",
+      "ref": "phases/11-llm-engineering/13-production-app",
+      "label": "Building a Production LLM Application",
+      "color": "blue",
+      "done": false,
+      "x": 260,
+      "y": 300
+    },
+    {
+      "id": "n11",
+      "kind": "lesson",
+      "ref": "phases/17-infrastructure-and-production/19-ai-gateways",
+      "label": "AI Gateways — LiteLLM, Portkey, Kong AI Gateway, Bifrost",
+      "color": "blue",
+      "done": false,
+      "x": 520,
+      "y": 300
+    },
+    {
+      "id": "n12",
+      "kind": "lesson",
+      "ref": "phases/17-infrastructure-and-production/20-shadow-canary-progressive",
+      "label": "Shadow Traffic, Canary Rollout, and Progressive Deployment for LLMs",
+      "color": "blue",
+      "done": false,
+      "x": 780,
+      "y": 300
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "n1",
+      "target": "n2"
+    },
+    {
+      "id": "e2",
+      "source": "n2",
+      "target": "n3"
+    },
+    {
+      "id": "e3",
+      "source": "n3",
+      "target": "n4"
+    },
+    {
+      "id": "e4",
+      "source": "n4",
+      "target": "n5"
+    },
+    {
+      "id": "e5",
+      "source": "n5",
+      "target": "n6"
+    },
+    {
+      "id": "e6",
+      "source": "n6",
+      "target": "n7"
+    },
+    {
+      "id": "e7",
+      "source": "n7",
+      "target": "n8"
+    },
+    {
+      "id": "e8",
+      "source": "n8",
+      "target": "n9"
+    },
+    {
+      "id": "e9",
+      "source": "n9",
+      "target": "n10"
+    },
+    {
+      "id": "e10",
+      "source": "n10",
+      "target": "n11"
+    },
+    {
+      "id": "e11",
+      "source": "n11",
+      "target": "n12"
+    }
+  ],
+  "updatedAt": "2026-12-20T10:00:00.000Z"
+}

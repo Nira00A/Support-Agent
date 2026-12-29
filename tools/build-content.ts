@@ -16,6 +16,11 @@ import type {
 
 const COMMIT = '9aea51d1da44431424bd1198e59ce25a63db3a5a';
 const REPO = 'https://github.com/rohitg00/ai-engineering-from-scratch';
+/** Such as "Phase 11 · 06", "Phase 5 · 01-03 and 07" or "Lesson 03.05". */
+const NEEDS = [
+  /Phase\s+(\d+)\s*(?:[·,:/]|Track \w+)?\s*(?:[Ll]essons?)?\s*(\d+)(?:\s*[-–]\s*(\d+))?((?:\s*(?:,|and|\+|&)\s*(?:[Ll]esson )?\d+\b(?!\s*[·]))*)/g,
+  /[Ll]esson\s+(\d+)\.(\d+)()()/g,
+];
 const DEV_TOPIC: Topic = {
   id: 'software-development', title: 'Software development', group: 'foundations',
   summary: 'Databases, APIs, concurrency, testing, debugging and the other skills every engineering round assumes.',
@@ -92,8 +97,23 @@ function readQuiz(id: string): QuizQuestion[] | null {
   });
 }
 
+/** The lessons named on the "Prerequisites" line. Ones that do not exist are left out. */
+function needsOf(text: string, id: string, byNumber: ReadonlyMap<string, string>): string[] {
+  const line = text.match(/^\*\*Prerequisites:\*\*(.*)$/m)?.[1] ?? '';
+  const found = new Set<string>();
+  for (const pattern of NEEDS) {
+    for (const [, phase, first, last, more] of line.matchAll(pattern)) {
+      const numbers = (more ?? '').match(/\d+/g)?.map(Number) ?? [];
+      for (let n = Number(first); n <= Number(last || first); n++) numbers.push(n);
+      for (const n of numbers) { const lesson = byNumber.get(`${Number(phase)}/${n}`); if (lesson && lesson !== id) found.add(lesson); }
+    }
+  }
+  return [...found];
+}
+
 function buildLessons(ids: string[], phases: Phase[], topicOf: (phase: number, lesson: number) => string, exercises: ExerciseMeta[]) {
   const idSet = new Set(ids);
+  const byNumber = new Map(ids.map((id) => { const [, phase = '', lesson = ''] = id.split('/'); return [`${Number(phase.slice(0, 2))}/${Number(lesson.match(/^\d+/)?.[0])}`, id]; }));
   const quizzes: Record<string, QuizQuestion[]> = {};
   const figures = new Set<string>();
   const lessons = ids.map((id): LessonMeta => {
@@ -120,6 +140,7 @@ function buildLessons(ids: string[], phases: Phase[], topicOf: (phase: number, l
     return {
       id, phase, number, title, summary: escapePrices(summary), minutes: minutesOf(text, id), topic: topicOf(phase, number), hasQuiz: quiz !== null,
       exercises: exercises.filter((e) => e.lesson === id).map((e) => e.id),
+      needs: needsOf(text, id, byNumber),
     };
   });
   return { lessons, quizzes, figures };
@@ -162,9 +183,38 @@ function toQuestion(file: string, id: string, topic: string, ids: ReadonlySet<st
   const answer = parts.filter((p) => !shown.has(p.title));
   if (!prompt || answer.length === 0) fail(`${file}: missing prompt or answer`);
   return {
-    id, title: String(meta['title']), topic, kind: String(meta['kind']), level: level as Level, minutes: Number(meta['minutes']) || 10,
+    id, origin: 'curriculum', title: String(meta['title']), topic, kind: String(meta['kind']), level: level as Level, minutes: Number(meta['minutes']) || 10,
     roles: list('roles'), tags: list('tags'), lessons: list('lessons').filter((l) => ids.has(l)), prompt, answer,
   };
+}
+
+const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60).replace(/-$/, '');
+
+/**
+ * Questions written for Cobalt, in content/questions. A file holds `# lesson id` headings, and under
+ * each one questions that start with `## title | kind | level | minutes`.
+ */
+function buildOwnQuestions(lessons: LessonMeta[], roles: Role[]): Question[] {
+  const byId = new Map(lessons.map((l) => [l.id, l]));
+  const parts: Record<string, string> = { Answer: 'Answer', 'Follow-ups': 'Follow-ups', 'Common wrong answers': 'Common wrong answers' };
+  return readdirSync(join(own, 'questions')).filter((f) => f.endsWith('.md')).sort().flatMap((file) => {
+    const text = readFileSync(join(own, 'questions', file), 'utf8').replaceAll('\r\n', '\n');
+    return text.split(/^# (?=phases\/)/m).slice(1).flatMap((section) => {
+      const id = section.slice(0, section.indexOf('\n')).trim();
+      const lesson = byId.get(id) ?? fail(`${file}: unknown lesson ${id}`);
+      return section.split(/^## /m).slice(1).map((block): Question => {
+        const [title = '', kind = '', level = '', minutes = ''] = block.slice(0, block.indexOf('\n')).split('|').map((s) => s.trim());
+        const [prompt = '', ...rest] = block.slice(block.indexOf('\n') + 1).split(/^### /m);
+        const answer = rest.map((r) => ({ title: parts[r.slice(0, r.indexOf('\n')).trim()] ?? fail(`${file}: ${title}: unknown part`), body: escapePrices(r.slice(r.indexOf('\n') + 1).trim()) }));
+        const ok = title && prompt.trim() && answer.length === 3 && ['concept', 'design', 'debug', 'tradeoff', 'estimate'].includes(kind) && Number(level) >= 1 && Number(level) <= 4 && Number(minutes) > 0;
+        if (!ok) fail(`${file}: "${title}" is incomplete`);
+        return {
+          id: `cobalt/${slug(title)}`, origin: 'cobalt', title: escapePrices(title), topic: lesson.topic, kind, level: Number(level) as Level, minutes: Number(minutes),
+          roles: roles.filter((r) => r.stages.some((s) => s.lessons.includes(id))).map((r) => r.id), tags: [], lessons: [id], prompt: escapePrices(prompt.trim()), answer,
+        };
+      });
+    });
+  });
 }
 
 interface DailySource { topic: string; q: string; a: string; level?: Level }
@@ -175,9 +225,8 @@ function buildQuestions(ids: ReadonlySet<string>): Question[] {
     .map((f) => toQuestion(`interviews/questions/${topic}/${f}`, `${topic}/${basename(f, '.md')}`, topic, ids)));
   const incidents = dirs('interviews', 'scenarios')
     .map((dir) => toQuestion(`interviews/scenarios/${dir}/README.md`, `scenarios/${dir}`, 'scenarios', ids));
-  const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60).replace(/-$/, '');
   const daily = readOwn<DailySource[]>('daily-questions.json').map((d): Question => ({
-    id: `software-development/${slug(d.q)}`, title: d.q, topic: DEV_TOPIC.id, kind: 'daily', level: d.level ?? 2, minutes: 5,
+    id: `software-development/${slug(d.q)}`, origin: 'cobalt', title: d.q, topic: DEV_TOPIC.id, kind: 'daily', level: d.level ?? 2, minutes: 5,
     roles: [], tags: [d.topic], lessons: [], prompt: d.q, answer: [{ title: 'Answer', body: d.a }],
   }));
   return [...bank, ...incidents, ...daily];
@@ -285,7 +334,12 @@ const ids = lessonIds();
 const idSet = new Set(ids);
 const exercises = buildExercises(new Set(ids));
 const { lessons, quizzes, figures } = buildLessons(ids, phaseDefaults, topicOf, exercises);
-const questions = buildQuestions(idSet);
+const roles = buildRoles(idSet);
+const bundled = buildQuestions(idSet);
+const questions = [...bundled, ...buildOwnQuestions(lessons, roles)];
+const sections = buildSections(lessons, questions);
+// Release 1 chose from fewer questions. Answers given to those still count towards a lesson's star.
+const earlier = Object.fromEntries(Object.entries(buildSections(lessons, bundled)).map(([id, list]) => [id, list.filter((q) => !sections[id]!.includes(q))] as const).filter(([, list]) => list.length > 0));
 if (new Set(questions.map((q) => q.id)).size !== questions.length) fail('Two questions share an id');
 const placement = readOwn<PlacementArea[]>('placement.json');
 for (const id of placement.flatMap((a) => [...a.quizzes, ...a.lessons])) if (!idSet.has(id)) fail(`Placement: unknown lesson ${id}`);
@@ -294,10 +348,11 @@ for (const id of placement.flatMap((a) => a.quizzes)) if (!quizzes[id]) fail(`Pl
 buildFigures(figures);
 cpSync(join(src, 'practice', '_harness', 'practice_check.py'), join(out, 'harness', 'practice_check.py'));
 cpSync(join(src, 'LICENSE'), join(out, 'LICENSE'));
+cpSync(join(own, 'leetcode.json'), join(out, 'leetcode.json'));
 
 const index: ContentIndex = {
-  commit: COMMIT, source: REPO, phases: phaseDefaults.map(({ number, title }) => ({ number, title })), lessons, roles: buildRoles(idSet), topics,
-  questions: questions.map(({ prompt: _p, answer: _a, ...meta }) => meta), sections: buildSections(lessons, questions), exercises, placement,
+  commit: COMMIT, source: REPO, phases: phaseDefaults.map(({ number, title }) => ({ number, title })), lessons, roles, topics,
+  questions: questions.map(({ prompt: _p, answer: _a, ...meta }) => meta), sections, earlier, exercises, placement,
 };
 writeFileSync(join(out, 'index.json'), JSON.stringify(index));
 writeFileSync(join(out, 'quizzes.json'), JSON.stringify(quizzes));

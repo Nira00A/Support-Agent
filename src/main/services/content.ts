@@ -1,31 +1,54 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
-  AnswerPart, ContentIndex, LessonMeta, Question, QuestionMeta, QuizQuestion, Role, SearchHit, Topic,
+  AnswerPart, ContentIndex, LeetProblem, LessonMeta, Question, QuestionMeta, QuizQuestion, Role, SearchHit, Topic,
 } from '../../shared/types.ts';
 
 export const DEV_TOPIC = 'software-development';
 
-/** Read-only access to the bundled curriculum. */
+/** The bundled curriculum, with the owner's extra questions laid over it. */
 export class ContentStore {
-  readonly index: ContentIndex;
+  readonly leetcode: readonly LeetProblem[];
   readonly dir: string;
+  readonly #bundled: ContentIndex;
+  #index: ContentIndex;
   readonly #quizzes: Record<string, QuizQuestion[]>;
   readonly #questionBodies: Record<string, { prompt: string; answer: AnswerPart[] }>;
+  #extra = new Map<string, Question>();
+  /** For each lesson, every question that counts towards its star. */
+  #pools = new Map<string, string[]>();
+  #lessonsByQuestion = new Map<string, string[]>();
   readonly #lessons: Map<string, LessonMeta>;
-  readonly #questions: Map<string, QuestionMeta>;
+  #questions = new Map<string, QuestionMeta>();
   readonly #topics: Map<string, Topic>;
 
   constructor(dir: string) {
     if (!existsSync(join(dir, 'index.json'))) throw new Error('The curriculum is missing. Run "npm run content" first.');
     const load = <T>(name: string) => JSON.parse(readFileSync(join(dir, name), 'utf8')) as T;
     this.dir = dir;
-    this.index = load('index.json');
+    this.#bundled = load('index.json');
+    this.#index = this.#bundled;
+    this.leetcode = load<{ problems: LeetProblem[] }>('leetcode.json').problems;
     this.#quizzes = load('quizzes.json');
     this.#questionBodies = load('questions.json');
     this.#lessons = new Map(this.index.lessons.map((l) => [l.id, l]));
-    this.#questions = new Map(this.index.questions.map((q) => [q.id, q]));
     this.#topics = new Map(this.index.topics.map((t) => [t.id, t]));
+    this.setExtra([]);
+  }
+
+  get index(): ContentIndex { return this.#index; }
+
+  /** Lays questions written by Claude over the bundled ones. */
+  setExtra(extra: readonly Question[]): void {
+    this.#extra = new Map(extra.map((q) => [q.id, q]));
+    const metas = extra.map(({ id, origin, title, topic, kind, level, minutes, roles, tags, lessons, coding }): QuestionMeta => ({ id, origin, title, topic, kind, level, minutes, roles, tags, lessons, ...(coding ? { coding } : {}) }));
+    this.#index = { ...this.#bundled, questions: [...this.#bundled.questions, ...metas] };
+    this.#questions = new Map(this.#index.questions.map((q) => [q.id, q]));
+    const linked = new Map<string, string[]>();
+    for (const q of this.#index.questions) if (q.topic !== 'scenarios' || q.origin === 'claude') for (const l of q.lessons) linked.set(l, [...(linked.get(l) ?? []), q.id]);
+    this.#pools = new Map(this.#index.lessons.map((l) => [l.id, [...new Set([...this.sectionQuestions(l.id), ...(linked.get(l.id) ?? []), ...(this.#index.earlier[l.id] ?? [])])]]));
+    this.#lessonsByQuestion = new Map();
+    for (const [lesson, ids] of this.#pools) for (const id of ids) this.#lessonsByQuestion.set(id, [...(this.#lessonsByQuestion.get(id) ?? []), lesson]);
   }
 
   findLesson(id: string): LessonMeta | undefined { return this.#lessons.get(id); }
@@ -40,11 +63,17 @@ export class ContentStore {
 
   quiz(id: string): QuizQuestion[] | null { return this.#quizzes[id] ?? null; }
 
+  /** The featured questions first, then the rest that belong to the lesson. */
+  lessonQuestions(lessonId: string): string[] { return this.#pools.get(lessonId) ?? []; }
+  lessonsOf(questionId: string): string[] { return this.#lessonsByQuestion.get(questionId) ?? []; }
+
   sectionQuestions(lessonId: string): string[] { return this.index.sections[lessonId] ?? []; }
 
   findQuestion(id: string): QuestionMeta | undefined { return this.#questions.get(id); }
 
   question(id: string): Question {
+    const extra = this.#extra.get(id);
+    if (extra) return { ...this.#questions.get(id)!, prompt: extra.prompt, answer: extra.answer };
     const meta = this.#questions.get(id) ?? notFound('question', id);
     return { ...meta, ...this.#questionBodies[id]! };
   }
@@ -68,6 +97,7 @@ export class ContentStore {
       ...this.index.lessons.map((l) => ({ kind: 'lesson' as const, id: l.id, title: l.title, detail: this.index.phases.find((p) => p.number === l.phase)?.title ?? '', rank: rank(l.title, l.summary) })),
       ...this.index.questions.map((q) => ({ kind: 'question' as const, id: q.id, title: q.title, detail: this.#topics.get(q.topic)?.title ?? '', rank: rank(q.title, q.tags.join(' ')) })),
       ...this.index.exercises.map((e) => ({ kind: 'exercise' as const, id: e.id, title: e.title, detail: 'Exercise', rank: rank(e.title, e.summary) })),
+      ...this.leetcode.map((p) => ({ kind: 'leetcode' as const, id: p.slug, title: p.title, detail: 'LeetCode', rank: rank(p.title, `${p.pattern} ${p.number}`) })),
     ];
     return hits.filter((h) => h.rank > 0).sort((a, b) => b.rank - a.rank).slice(0, limit).map(({ rank: _, ...hit }) => hit);
   }

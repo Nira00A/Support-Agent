@@ -1,13 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { daysBetween, localDay, type Day } from '../../shared/dates.ts';
+import { levelOf } from '../../shared/scoring.ts';
 import type { PlanItem, QuestionMeta, Settings, TodayView } from '../../shared/types.ts';
 import type { Activity, Clock } from './activity.ts';
 import type { Applications } from './applications.ts';
 import type { ContentStore } from './content.ts';
 import type { Db } from './database.ts';
-import { writeFileAtomic } from './files.ts';
+import type { Hackathons } from './hackathons.ts';
 import type { Learning } from './learning.ts';
+import { LEETCODE_MINUTES, type LeetCode } from './leetcode.ts';
 import { forecast, planDay, type PlanInput } from './planner.ts';
 import type { SettingsStore } from './settings.ts';
 
@@ -22,15 +24,19 @@ export class Today {
   readonly #activity: Activity;
   readonly #learning: Learning;
   readonly #applications: Applications;
+  readonly #leetcode: LeetCode;
+  readonly #hackathons: Hackathons;
   readonly #now: Clock;
 
-  constructor(parts: { db: Db; content: ContentStore; settings: SettingsStore; activity: Activity; learning: Learning; applications: Applications; now: Clock }) {
+  constructor(parts: { db: Db; content: ContentStore; settings: SettingsStore; activity: Activity; learning: Learning; applications: Applications; leetcode: LeetCode; hackathons: Hackathons; now: Clock }) {
     this.#db = parts.db;
     this.#content = parts.content;
     this.#settings = parts.settings;
     this.#activity = parts.activity;
     this.#learning = parts.learning;
     this.#applications = parts.applications;
+    this.#leetcode = parts.leetcode;
+    this.#hackathons = parts.hackathons;
     this.#now = parts.now;
   }
 
@@ -41,7 +47,8 @@ export class Today {
     const plan = this.#plan(day, input);
     const events = this.#activity.day(day);
     const did = (kinds: string[], ref: string) => events.some((e) => kinds.includes(e.kind) && e.ref === ref);
-    const { questions: _, ...outlook } = forecast(input);
+    const solved = new Set(this.#leetcode.solved().map((s) => s.slug));
+    const { questions: _, leetcode: __, ...outlook } = forecast(input);
     return {
       day,
       daysLeft: settings.interviewOn ? daysBetween(day, settings.interviewOn) : null,
@@ -51,11 +58,14 @@ export class Today {
         ...item,
         done: item.kind === 'lesson'
           ? plan.ticked.includes(item.id) || did(['lesson-read', 'lesson-completed'], item.id)
-          : did(['question-answered', 'daily-question'], item.id),
+          : item.kind === 'leetcode' ? solved.has(item.id)
+            : item.kind === 'leetcode-review' ? did(['leetcode-reviewed'], item.id)
+              : did(['question-answered', 'daily-question'], item.id),
       })),
       forecast: outlook,
       nextSteps: this.#applications.dueSteps(day),
-      log: this.readLog(day),
+      level: levelOf(this.#activity.total()),
+      deadlines: this.#hackathons.deadlines(day),
     };
   }
 
@@ -83,6 +93,7 @@ export class Today {
       lessons: input.lessons.filter((l) => !finished.has(l.id)),
       reviews: input.reviews.filter((r) => !finished.has(r.id)),
       questions: input.questions.filter((q) => !finished.has(q.id)),
+      leetcode: input.leetcode && { due: input.leetcode.due.filter((p) => !finished.has(p.id)), open: input.leetcode.open.filter((p) => !finished.has(p.id)) },
       daily: input.daily && !finished.has(input.daily.id) ? input.daily : null,
     });
     this.#save(day, { items: [...kept, ...rest], ticked: stored.ticked.filter((id) => finished.has(id)) });
@@ -95,11 +106,6 @@ export class Today {
   readLog(day: Day): string {
     const file = this.#logFile(day);
     return existsSync(file) ? readFileSync(file, 'utf8') : '';
-  }
-
-  writeLog(day: Day, text: string): void {
-    writeFileAtomic(this.#logFile(day), text);
-    if (text.trim() && day === localDay(this.#now())) this.#activity.record('daily-log', day, 'Daily log');
   }
 
   #logFile(day: Day) {
@@ -137,6 +143,10 @@ export class Today {
       day, interviewOn: settings.interviewOn, minutesPerDay: settings.minutesPerDay, lessons,
       reviews: this.#learning.dueReviews(day).map(brief),
       questions: this.#openQuestions(settings, levels[0]?.lesson.id),
+      leetcode: settings.leetcodeInPlan ? {
+        due: this.#leetcode.due(day).map((id) => ({ id, title: this.#leetcode.title(id) })),
+        open: this.#leetcode.next().map((p) => ({ id: p.slug, title: p.title, minutes: LEETCODE_MINUTES[p.difficulty], difficulty: p.difficulty })),
+      } : undefined,
       daily: daily ? { id: daily.id, title: daily.title } : null,
     };
   }
@@ -154,7 +164,7 @@ export class Today {
   /** The current lesson's questions, then the role's, easiest first and alternating between topics. */
   #openQuestions(settings: Settings, currentLesson: string | undefined): QuestionMeta[] {
     const rated = this.#learning.ratings();
-    const open = this.#content.index.questions.filter((q) => q.topic !== 'scenarios' && q.kind !== 'daily' && !(q.id in rated) && q.level <= settings.maxLevel);
+    const open = this.#content.index.questions.filter((q) => q.topic !== 'scenarios' && q.kind !== 'daily' && !q.coding && !(q.id in rated) && q.level <= settings.maxLevel);
     const first = currentLesson ? this.#content.sectionQuestions(currentLesson) : [];
     const lead = first.map((id) => open.find((q) => q.id === id)).filter((q) => q !== undefined);
     const topics = this.#content.role(settings.role).topics;

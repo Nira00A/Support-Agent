@@ -15,6 +15,8 @@ export interface LessonMeta {
   topic: string;
   hasQuiz: boolean;
   exercises: string[];
+  /** Lessons to finish first, from the lesson's own list. */
+  needs: string[];
 }
 
 export interface QuizQuestion { question: string; options: string[]; correct: number; explanation: string }
@@ -27,7 +29,11 @@ export interface Topic { id: string; title: string; group: string; summary: stri
 
 export type Level = 1 | 2 | 3 | 4;
 
+/** Who wrote a question. The interface always says so. */
+export type Origin = 'curriculum' | 'cobalt' | 'claude';
+
 export interface QuestionMeta {
+  origin: Origin;
   id: string;
   title: string;
   topic: string;
@@ -37,6 +43,8 @@ export interface QuestionMeta {
   roles: string[];
   tags: string[];
   lessons: string[];
+  /** Solved in the editor rather than in words. */
+  coding?: boolean;
 }
 
 export interface AnswerPart { title: string; body: string }
@@ -62,6 +70,8 @@ export interface ContentIndex {
   topics: Topic[];
   questions: QuestionMeta[];
   sections: Record<string, string[]>;
+  /** The release 1 choice where it differs, so answers given then still count. */
+  earlier: Record<string, string[]>;
   exercises: ExerciseMeta[];
   placement: PlacementArea[];
 }
@@ -102,7 +112,9 @@ export type PlanItem =
   | { kind: 'lesson'; id: string; title: string; minutes: number }
   | { kind: 'review'; id: string; title: string; minutes: number }
   | { kind: 'question'; id: string; title: string; minutes: number }
-  | { kind: 'daily'; id: string; title: string; minutes: number };
+  | { kind: 'daily'; id: string; title: string; minutes: number }
+  | { kind: 'leetcode'; id: string; title: string; minutes: number }
+  | { kind: 'leetcode-review'; id: string; title: string; minutes: number };
 
 export interface Forecast {
   remainingMinutes: number;
@@ -112,6 +124,7 @@ export interface Forecast {
   /** What is still over after lower-priority questions were dropped. */
   shortMinutes: number;
   dropped: { level: Level; count: number }[];
+  droppedLeetcode: number;
 }
 
 export interface TodayView {
@@ -121,8 +134,10 @@ export interface TodayView {
   points: number;
   items: (PlanItem & { done: boolean })[];
   forecast: Forecast;
+  /** Points so far, as a level and the way to the next. */
+  level: { level: number; into: number; size: number };
+  deadlines: { id: string; title: string; daysLeft: number }[];
   nextSteps: { id: number; company: string; text: string; day: Day; overdue: boolean }[];
-  log: string;
 }
 
 // ---------- Applications ----------
@@ -179,6 +194,17 @@ export interface Settings {
   theme: 'dark' | 'light';
   editor: string;
   foundations: string[];
+  leetcodeInPlan: boolean;
+  leetcodeUser: string;
+  newsOn: boolean;
+  newsSummaries: boolean;
+  hackathonsOn: boolean;
+  hackathonIdeas: boolean;
+  /** What Claude may read in the dock, beyond progress and the plan. */
+  claudeNotes: boolean;
+  claudeJobs: boolean;
+  /** True once the owner has been told where text read by Claude goes. */
+  claudeTold: boolean;
 }
 
 export interface Editor { name: string; path: string }
@@ -193,4 +219,74 @@ export type StorageState =
   | { status: 'missing'; dir: string }
   | { status: 'damaged'; dir: string; backups: string[] };
 
-export interface SearchHit { kind: 'lesson' | 'question' | 'exercise'; id: string; title: string; detail: string }
+export interface SearchHit { kind: 'lesson' | 'question' | 'exercise' | 'leetcode' | 'note' | 'course'; id: string; title: string; detail: string }
+
+// ---------- Notes ----------
+
+/** What a note belongs to, such as `lesson/phases/11-llm-engineering/06-rag`. Empty for a note of its own. */
+export type ItemKey = string;
+export const ITEM_KINDS = ['lesson', 'question', 'exercise', 'leetcode', 'article', 'hackathon', 'video'] as const;
+
+export interface NoteSummary { id: string; title: string; item: ItemKey; tags: string[]; snippet: string; updatedAt: string }
+export interface Note { id: string; title: string; item: ItemKey; body: string; version: string; backlinks: { id: string; title: string }[] }
+export interface NoteSaved { id: string; version: string; /** Set when another program had changed the file. That version was kept under this name. */ conflict: string | null }
+export interface NoteGraph { nodes: { id: string; title: string; item: ItemKey; missing: boolean }[]; links: { source: string; target: string }[] }
+
+// ---------- Stars, playlists, focus ----------
+
+export interface Playlist { id: number; title: string; questions: string[] }
+export interface Focus { goal: string; steps: { id: string; title: string; done: boolean }[] }
+
+// ---------- LeetCode ----------
+
+export type Difficulty = 'easy' | 'medium' | 'hard';
+export interface LeetProblem { slug: string; title: string; difficulty: Difficulty; pattern: string; number: number; nc150?: boolean; blind75?: boolean; premium?: boolean }
+export interface LeetSolve { slug: string; title: string; day: Day; byHand: boolean }
+export interface SyncState { attemptedAt: string | null; succeededAt: string | null; error: string }
+export interface LeetState { solved: LeetSolve[]; due: string[]; lists: { id: number; title: string; slugs: string[] }[]; user: string; hasCookie: boolean; sync: SyncState }
+
+// ---------- Courses ----------
+
+export interface CourseVideo { id: string; title: string; seconds: number; duration: number; watched: boolean }
+export interface Course { id: number; title: string; playlist: string; startsOn: Day | null; endsOn: Day | null; videos: CourseVideo[] }
+
+// ---------- Hackathons ----------
+
+export interface HackathonStep { id: number; text: string; done: boolean }
+export interface HackathonIdea { title: string; pitch: string; build: string }
+export interface Hackathon {
+  id: string; site: string; title: string; url: string; startsOn: Day | null; endsOn: Day; place: string; online: boolean; themes: string[]; prize: string;
+  joined: boolean; own: boolean; ideas: HackathonIdea[]; steps: HackathonStep[];
+}
+
+// ---------- Calendar ----------
+
+export type CalendarKind = 'event' | 'hackathon' | 'interview' | 'step' | 'stage' | 'course';
+export interface CalendarItem { id: string; kind: CalendarKind; title: string; start: Day; end: Day; /** From 0 to 1, or null when there is nothing to measure. */ progress: number | null; color: string; route: string; movable: boolean }
+export interface OwnEvent { id: number; title: string; startsOn: Day; endsOn: Day; progress: number; color: string; details: string }
+
+// ---------- News ----------
+
+export interface Article { id: string; day: Day; source: string; title: string; url: string; excerpt: string; summary: string; lessons: string[]; hasBody: boolean; starred: boolean }
+export interface Edition { day: Day; fetchedAt: string; summary: string; articles: Article[]; failed: string[] }
+export interface NewsState { days: { day: Day; count: number }[]; sync: SyncState; nextAt: string | null; running: boolean; sources: SourceState[] }
+export interface SourceState extends SyncState { id: string; name: string }
+
+// ---------- Claude ----------
+
+export type ClaudeStatus =
+  | { state: 'ready'; plan: string; version: string; path: string }
+  | { state: 'missing' | 'signed-out' | 'error'; message: string };
+export interface ChatMessage { role: 'you' | 'claude'; text: string; added: string[] }
+export interface ChatSummary { id: string; title: string; updatedAt: string }
+/** The place on screen, so that "this lesson" means something. */
+export interface ScreenPlace { screen: string; id: string }
+export const PROBLEM_KINDS = ['concept', 'design', 'debug', 'tradeoff', 'estimate', 'coding'] as const;
+export type ProblemKind = (typeof PROBLEM_KINDS)[number];
+
+/** Things the main process tells the interface about. */
+export type AppEvent =
+  | { type: 'changed'; what: 'data' | 'content' }
+  | { type: 'chat'; chat: string; delta: string }
+  | { type: 'chat-tool'; chat: string; text: string }
+  | { type: 'notice'; text: string; tone: 'info' | 'error' };

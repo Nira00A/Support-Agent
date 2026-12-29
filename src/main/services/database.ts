@@ -63,6 +63,61 @@ const MIGRATIONS = [
   ) STRICT;
   CREATE INDEX applications_platform ON applications (platform_id);
   `,
+  `
+  CREATE TABLE stars (kind TEXT NOT NULL, ref TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (kind, ref)) STRICT;
+  CREATE TABLE playlists (id INTEGER PRIMARY KEY, title TEXT NOT NULL) STRICT;
+  CREATE TABLE playlist_questions (
+    playlist_id INTEGER NOT NULL REFERENCES playlists (id) ON DELETE CASCADE, question_id TEXT NOT NULL, position INTEGER NOT NULL,
+    PRIMARY KEY (playlist_id, question_id)
+  ) STRICT;
+  CREATE TABLE focus (id INTEGER PRIMARY KEY CHECK (id = 1), goal TEXT NOT NULL, lessons TEXT NOT NULL) STRICT;
+
+  CREATE TABLE custom_questions (id TEXT PRIMARY KEY, data TEXT NOT NULL, created_at TEXT NOT NULL) STRICT;
+
+  CREATE TABLE leetcode_solves (slug TEXT PRIMARY KEY, title TEXT NOT NULL, day TEXT NOT NULL, by_hand INTEGER NOT NULL) STRICT;
+  CREATE TABLE leetcode_lists (id INTEGER PRIMARY KEY, title TEXT NOT NULL, slugs TEXT NOT NULL) STRICT;
+
+  CREATE TABLE calendar_events (
+    id INTEGER PRIMARY KEY, title TEXT NOT NULL, starts_on TEXT NOT NULL, ends_on TEXT NOT NULL,
+    progress INTEGER NOT NULL, color TEXT NOT NULL, details TEXT NOT NULL
+  ) STRICT;
+
+  CREATE TABLE courses (id INTEGER PRIMARY KEY, title TEXT NOT NULL, playlist TEXT NOT NULL, starts_on TEXT, ends_on TEXT) STRICT;
+  CREATE TABLE course_videos (
+    course_id INTEGER NOT NULL REFERENCES courses (id) ON DELETE CASCADE, id TEXT NOT NULL, title TEXT NOT NULL, position INTEGER NOT NULL,
+    seconds REAL NOT NULL DEFAULT 0, duration REAL NOT NULL DEFAULT 0, watched INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (course_id, id)
+  ) STRICT;
+
+  CREATE TABLE hackathons (
+    id TEXT PRIMARY KEY, site TEXT NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL, starts_on TEXT, ends_on TEXT NOT NULL,
+    place TEXT NOT NULL, online INTEGER NOT NULL, themes TEXT NOT NULL, prize TEXT NOT NULL,
+    own INTEGER NOT NULL DEFAULT 0, joined INTEGER NOT NULL DEFAULT 0, ideas TEXT NOT NULL DEFAULT '[]', seen_on TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX hackathons_ends ON hackathons (ends_on);
+  CREATE TABLE hackathon_steps (
+    id INTEGER PRIMARY KEY, hackathon_id TEXT NOT NULL REFERENCES hackathons (id) ON DELETE CASCADE,
+    text TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, position INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX hackathon_steps_hackathon ON hackathon_steps (hackathon_id);
+
+  CREATE TABLE editions (day TEXT PRIMARY KEY, fetched_at TEXT NOT NULL, summary TEXT NOT NULL, failed TEXT NOT NULL) STRICT;
+  CREATE TABLE articles (
+    id TEXT PRIMARY KEY, day TEXT NOT NULL, position INTEGER NOT NULL, source TEXT NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL,
+    excerpt TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', lessons TEXT NOT NULL DEFAULT '[]', body TEXT NOT NULL DEFAULT ''
+  ) STRICT;
+  CREATE INDEX articles_day ON articles (day, position);
+
+  CREATE TABLE updates (source TEXT PRIMARY KEY, attempted_at TEXT, succeeded_at TEXT, error TEXT NOT NULL DEFAULT '') STRICT;
+
+  CREATE TABLE chats (id TEXT PRIMARY KEY, title TEXT NOT NULL, session TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT;
+  CREATE TABLE messages (
+    id INTEGER PRIMARY KEY, chat_id TEXT NOT NULL REFERENCES chats (id) ON DELETE CASCADE, role TEXT NOT NULL, text TEXT NOT NULL, added TEXT NOT NULL DEFAULT '[]'
+  ) STRICT;
+  CREATE INDEX messages_chat ON messages (chat_id);
+  CREATE TABLE claude_calls (id INTEGER PRIMARY KEY, day TEXT NOT NULL, kind TEXT NOT NULL, ok INTEGER NOT NULL) STRICT;
+  CREATE INDEX claude_calls_day ON claude_calls (day);
+  `,
 ];
 
 export class DamagedDatabaseError extends Error {}

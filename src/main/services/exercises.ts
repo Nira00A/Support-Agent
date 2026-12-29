@@ -1,12 +1,15 @@
 import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { extname, isAbsolute, join } from 'node:path';
+import { dirname, extname, isAbsolute, join } from 'node:path';
 import type { ExerciseView } from '../../shared/api.ts';
 import type { Editor, ExerciseMeta } from '../../shared/types.ts';
 import type { Activity, Clock } from './activity.ts';
 import type { ContentStore } from './content.ts';
 import type { Db } from './database.ts';
+import type { StoredQuestion } from './questions.ts';
 
+const WRITTEN = 'claude/';
+const folderOf = (id: string) => id.replace('/', '-');
 const CHECK_FILES = ['meta.json', 'tests.py', 'fixtures.json', 'support.py'];
 
 export class Exercises {
@@ -14,13 +17,15 @@ export class Exercises {
   readonly #content: ContentStore;
   readonly #activity: Activity;
   readonly #checkScript: string;
+  readonly #written: (id: string) => StoredQuestion | undefined;
   readonly #now: Clock;
 
-  constructor(parts: { db: Db; content: ContentStore; activity: Activity; checkScript: string; now: Clock }) {
+  constructor(parts: { db: Db; content: ContentStore; activity: Activity; checkScript: string; written: (id: string) => StoredQuestion | undefined; now: Clock }) {
     this.#db = parts.db;
     this.#content = parts.content;
     this.#activity = parts.activity;
     this.#checkScript = parts.checkScript;
+    this.#written = parts.written;
     this.#now = parts.now;
   }
 
@@ -34,6 +39,7 @@ export class Exercises {
 
   /** Creates the exercise folder. Work already in submission.py is never touched. */
   prepare(id: string): string {
+    if (id.startsWith(WRITTEN)) return this.#prepareWritten(id);
     const meta = this.#meta(id);
     const source = this.#source(id);
     const dir = join(this.#db.dir, 'exercises', id);
@@ -48,10 +54,24 @@ export class Exercises {
     return dir;
   }
 
+  /** A problem Claude wrote: its tests sit beside the answer, where they can be read before they run. */
+  #prepareWritten(id: string): string {
+    const problem = this.#written(id);
+    if (!problem?.tests) throw new Error('That problem is not solved in the editor.');
+    const dir = join(this.#db.dir, 'exercises', folderOf(id));
+    mkdirSync(dir, { recursive: true });
+    copyFileSync(join(dirname(this.#checkScript), 'problem-check.py'), join(dir, 'check.py'));
+    writeFileSync(join(dir, 'tests.py'), problem.tests);
+    writeFileSync(join(dir, 'README.md'), `# ${problem.title}\n\nWritten by Claude. Read \`tests.py\` before you run it.\n\nWrite your code in \`submission.py\`, then run:\n\n\`\`\`\npython check.py\n\`\`\`\n\n${problem.prompt}\n`);
+    if (!existsSync(join(dir, 'submission.py'))) writeFileSync(join(dir, 'submission.py'), problem.starter ?? '');
+    return dir;
+  }
+
   /** Looks for new passes saved by check.py and records them. */
   collect(): string[] {
     const done = new Set(this.passed());
-    return this.#content.index.exercises.filter((e) => !done.has(e.id) && this.#hasPassed(e.id)).map((e) => {
+    const all = [...this.#content.index.exercises, ...this.#content.index.questions.filter((q) => q.coding)];
+    return all.filter((e) => !done.has(e.id) && this.#hasPassed(e.id)).map((e) => {
       this.#db.tx(() => {
         this.#db.run('INSERT INTO exercises VALUES (?, ?) ON CONFLICT DO NOTHING', e.id, this.#now().toISOString());
         this.#activity.record('exercise-passed', e.id, e.title);
@@ -61,7 +81,7 @@ export class Exercises {
   }
 
   #hasPassed(id: string): boolean {
-    const file = join(this.#db.dir, 'exercises', id, 'result.json');
+    const file = join(this.#db.dir, 'exercises', folderOf(id), 'result.json');
     if (!existsSync(file)) return false;
     try { return (JSON.parse(readFileSync(file, 'utf8')) as { ok?: unknown }).ok === true; } catch { return false; }
   }

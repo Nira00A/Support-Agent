@@ -1,10 +1,11 @@
-import { addDays, localDay, type Day } from '../../shared/dates.ts';
-import { QUIZ_PASS, REVIEW_STEPS } from '../../shared/scoring.ts';
+import type { Day } from '../../shared/dates.ts';
+import { QUIZ_PASS, SECTION_QUESTIONS } from '../../shared/scoring.ts';
 import type { LessonProgress, MapStage, QuizResult, Rating, Settings, TopicStrength } from '../../shared/types.ts';
 import type { PlacementQuestion, PlacementResult } from '../../shared/api.ts';
 import type { Activity, Clock } from './activity.ts';
 import { DEV_TOPIC, type ContentStore } from './content.ts';
 import type { Db } from './database.ts';
+import type { Reviews } from './reviews.ts';
 
 const STRENGTH_WINDOW = 20;
 const STRENGTH_MINIMUM = 5;
@@ -15,12 +16,14 @@ export class Learning {
   readonly #db: Db;
   readonly #content: ContentStore;
   readonly #activity: Activity;
+  readonly #reviews: Reviews;
   readonly #now: Clock;
 
-  constructor(db: Db, content: ContentStore, activity: Activity, now: Clock) {
+  constructor(db: Db, content: ContentStore, activity: Activity, reviews: Reviews, now: Clock) {
     this.#db = db;
     this.#content = content;
     this.#activity = activity;
+    this.#reviews = reviews;
     this.#now = now;
   }
 
@@ -44,7 +47,7 @@ export class Learning {
         known: Boolean(row?.known),
         completed: Boolean(row?.completed_at),
         bestQuiz: quiz ? { score: quiz.score, total: quiz.total } : null,
-        answered: this.#content.sectionQuestions(id).filter((q) => answered.has(q)),
+        answered: this.#content.lessonQuestions(id).filter((q) => answered.has(q)),
       }];
     }));
   }
@@ -85,9 +88,9 @@ export class Learning {
     const question = this.#content.question(questionId);
     this.#db.tx(() => {
       this.#db.run('INSERT INTO answers (question_id, topic, at, rating, text) VALUES (?, ?, ?, ?, ?)', question.id, question.topic, this.#now().toISOString(), rating, text);
-      this.#schedule(question.id, rating);
+      this.#reviews.rate(question.id, rating);
       this.#activity.record(kind, question.id, question.title);
-      for (const [lessonId, ids] of Object.entries(this.#content.index.sections)) if (ids.includes(question.id)) this.#completeIfDone(lessonId);
+      for (const lessonId of this.#content.lessonsOf(question.id)) this.#completeIfDone(lessonId);
     });
   }
 
@@ -101,8 +104,7 @@ export class Learning {
   }
 
   dueReviews(day: Day): string[] {
-    return this.#db.all<{ question_id: string }>('SELECT question_id FROM reviews WHERE retired = 0 AND due_day <= ? ORDER BY due_day, question_id', day)
-      .map((r) => r.question_id).filter((id) => this.#content.findQuestion(id));
+    return this.#reviews.due(day).filter((id) => this.#content.findQuestion(id));
   }
 
   /** The role's path as a level map, led by any foundation lessons from the placement quiz. */
@@ -129,7 +131,7 @@ export class Learning {
         return {
           lesson,
           order: ++order,
-          stars: { notes: p.read, quiz: lesson.hasQuiz ? passes(p) : null, questions: p.answered.length },
+          stars: { notes: p.read, quiz: lesson.hasQuiz ? passes(p) : null, questions: Math.min(p.answered.length, SECTION_QUESTIONS) },
           status: p.completed ? 'done' as const : p.known ? 'known' as const : isCurrent ? 'current' as const : 'open' as const,
         };
       }),
@@ -162,25 +164,11 @@ export class Learning {
     });
   }
 
-  #schedule(questionId: string, rating: Rating): void {
-    const today = localDay(this.#now());
-    const row = this.#db.get<{ step: number; due_day: Day | null; retired: number }>('SELECT step, due_day, retired FROM reviews WHERE question_id = ?', questionId);
-    const save = (step: number, due: Day | null, retired: boolean) => this.#db.run(
-      `INSERT INTO reviews VALUES (?, ?, ?, ?)
-       ON CONFLICT (question_id) DO UPDATE SET step = excluded.step, due_day = excluded.due_day, retired = excluded.retired`,
-      questionId, step, due, retired ? 1 : 0);
-    if (rating !== 'solid') return void save(0, addDays(today, REVIEW_STEPS[0]), false);
-    // A good answer counts only once it is due. Repeating it early proves little.
-    if (!row || row.retired || !row.due_day || row.due_day > today) return;
-    const next = REVIEW_STEPS[row.step + 1];
-    save(row.step + 1, next ? addDays(today, next) : null, next === undefined);
-  }
-
   #completeIfDone(lessonId: string): boolean {
     const lesson = this.#content.lesson(lessonId);
     const p = this.progress(lessonId);
     if (p.completed) return true;
-    if (!p.read || (lesson.hasQuiz && !passes(p)) || p.answered.length < this.#content.sectionQuestions(lessonId).length) return false;
+    if (!p.read || (lesson.hasQuiz && !passes(p)) || p.answered.length < SECTION_QUESTIONS) return false;
     this.#db.run('UPDATE lessons SET completed_at = ? WHERE id = ?', this.#now().toISOString(), lessonId);
     this.#activity.record('lesson-completed', lesson.id, lesson.title);
     return true;

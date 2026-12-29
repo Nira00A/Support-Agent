@@ -20,6 +20,11 @@ export class Activity {
     return Number(result.changes) > 0;
   }
 
+  /** Takes back something ticked by mistake. */
+  undo(kind: EventKind, ref: string, day: Day): void { this.#db.run('DELETE FROM events WHERE kind = ? AND ref = ? AND day = ?', kind, ref, day); }
+
+  total(): number { return this.#db.get<{ n: number | null }>('SELECT SUM(points) AS n FROM events')!.n ?? 0; }
+
   days(from: Day, to: Day): ActivityDay[] {
     return this.#db.all<ActivityDay>('SELECT day, SUM(points) AS points FROM events WHERE day BETWEEN ? AND ? GROUP BY day ORDER BY day', from, to);
   }

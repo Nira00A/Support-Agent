@@ -36,6 +36,30 @@ describe('planning a day', () => {
   });
 });
 
+describe('LeetCode in the plan', () => {
+  const open = [{ id: 'a', title: 'A', minutes: 20, difficulty: 'easy' as const }, { id: 'b', title: 'B', minutes: 35, difficulty: 'medium' as const }, { id: 'c', title: 'C', minutes: 50, difficulty: 'hard' as const }];
+  const with_ = (more: Partial<PlanInput>): PlanInput => ({ ...base, leetcode: { due: [], open }, ...more });
+
+  it('takes about 30 of every 100 minutes, reviews first, and never goes over', () => {
+    expect(planDay(with_({})).filter((i) => i.kind === 'leetcode').map((i) => i.id)).toEqual(['a']);
+    expect(kinds(with_({ leetcode: { due: [{ id: 'z', title: 'Z' }], open } }))).toContain('leetcode-review');
+    for (const minutesPerDay of [5, 15, 30, 45, 60, 90, 120, 240, 600]) expect(sum(planDay(with_({ minutesPerDay })))).toBeLessThanOrEqual(minutesPerDay);
+  });
+
+  it('gives a problem too long for a short day every few days', () => {
+    const days = Array.from({ length: 12 }, (_, i) => kinds(with_({ day: `2027-01-${String(i + 1).padStart(2, '0')}`, minutesPerDay: 60, leetcode: { due: [], open: open.slice(1) } })).includes('leetcode'));
+    expect(days.filter(Boolean).length).toBeGreaterThanOrEqual(3);
+    expect(days.filter(Boolean).length).toBeLessThan(12);
+  });
+
+  it('drops hard problems after level 4 and before level 3', () => {
+    const questions = [...many(10, 30, 3), ...many(10, 30, 4)];
+    // 500 left once level 4 is out, 535 with the easy and medium problems, 585 with the hard one.
+    const f = forecast(with_({ lessons: base.lessons, questions, interviewOn: '2027-01-03' }));
+    expect(f).toMatchObject({ dropped: [{ level: 4, count: 10 }], droppedLeetcode: 1, shortMinutes: 0 });
+  });
+});
+
 describe('forecast', () => {
   const questions = [...many(20, 20, 2), ...many(10, 30, 3), ...many(10, 30, 4)]; // 400 + 300 + 300, plus 200 of lessons and reviews
 
@@ -109,12 +133,5 @@ describe('today', () => {
     expect(seen.size).toBe(180);
     s.clock.now = new Date(2026, 0, 181, 10);
     expect(content().findQuestion(s.today.get().items.at(-1)!.id)?.kind).toBe('daily');
-  });
-
-  it('saves the daily log as a Markdown file', () => {
-    const s = setup();
-    s.today.writeLog('2026-12-29', '# Learnt RAG');
-    expect(s.today.get()).toMatchObject({ log: '# Learnt RAG', points: 1, streak: 1 });
-    expect(() => s.today.writeLog('../../x', 'no')).toThrow();
   });
 });

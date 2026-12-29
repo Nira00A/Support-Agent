@@ -9,6 +9,11 @@ export const POINTS = {
   'daily-question': 1,
   'daily-log': 1,
   'application-sent': 1,
+  'note-written': 1,
+  'leetcode-solved': 2,
+  'leetcode-reviewed': 1,
+  'video-watched': 1,
+  'hackathon-step': 1,
 } as const;
 
 export type EventKind = keyof typeof POINTS;
@@ -33,4 +38,13 @@ export function streak(active: ReadonlySet<Day>, today: Day): number {
     day = addDays(day, -1);
   }
   return count;
+}
+
+/** Points needed to reach a level: 0, 20, 60, 120, 200 and so on. */
+const startOf = (level: number) => 10 * level * (level - 1);
+
+export function levelOf(points: number): { level: number; into: number; size: number } {
+  let level = 1;
+  while (startOf(level + 1) <= points) level++;
+  return { level, into: points - startOf(level), size: startOf(level + 1) - startOf(level) };
 }
