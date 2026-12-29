@@ -1,0 +1,33 @@
+import { app, utilityProcess } from 'electron'; import { join } from 'node:path'; import { mkdirSync, writeFileSync } from 'node:fs';
+const root = join(import.meta.dirname, '..'); const server = join(root, 'out/main/leetcode-server.js'); const tiny = join(import.meta.dirname, 'tiny.mjs');
+writeFileSync(tiny, "process.parentPort.on('message', () => process.parentPort.postMessage('tiny answered\\n'));");
+const now = ['SystemRoot','windir','TEMP','TMP','HTTPS_PROXY','HTTP_PROXY','NO_PROXY'];
+const pick = (names) => Object.fromEntries(names.flatMap((n) => process.env[n] ? [[n, process.env[n]]] : []));
+const more = ['USERPROFILE','APPDATA','LOCALAPPDATA','PATH','SystemDrive','ProgramData','COMSPEC','USERNAME','HOMEDRIVE','HOMEPATH'];
+const replies = join(root, 'probe', 'web'); mkdirSync(replies, { recursive: true });
+writeFileSync(join(replies, 'leetcode.com_graphql'), JSON.stringify({ data: { recentAcSubmissionList: [] } })); writeFileSync(join(replies, 'leetcode.com'), '<html></html>');
+const base = { LEETCODE_SITE: 'global', COBALT_REPLIES: replies };
+const ask = JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n' + JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_recent_ac_submissions', arguments: { username: 'x', limit: 20 } } }) + '\n';
+const init = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'probe', version: '1' } } }) + '\n';
+const one = (name, file, env, stdio) => new Promise((done) => {
+  const t = Date.now(); let out = '', err = '', code = 'running', heard = '';
+  const c = utilityProcess.fork(file, [], { stdio, env, serviceName: 'probe' });
+  c.stdout?.on('data', (d) => { out += d; }); c.stderr?.on('data', (d) => { err += d; });
+  const end = () => { console.log(JSON.stringify({ name, code, ms: Date.now() - t, heard: heard.slice(0, 500), out: out.slice(0, 600), err: err.slice(0, 1200) })); done(); };
+  c.on('message', (m) => { heard += `[${Date.now() - t}] ${String(m).slice(0, 160)}`; if (String(m).includes('"id":1')) c.postMessage(ask); if (String(m).includes('answered') || String(m).includes('"id":2')) { code = 'ANSWERED'; clearTimeout(timer); c.kill(); end(); } });
+  c.on('error', (type, where) => { err += `[${type} ${where}]`; });
+  c.on('exit', (x) => { if (code === 'ANSWERED') return; code = x; clearTimeout(timer); setTimeout(end, 200); });
+  const timer = setTimeout(() => { c.kill(); }, 8000);
+  c.postMessage(init);
+});
+app.whenReady().then(async () => {
+await one('tiny full env', tiny, { ...process.env }, 'pipe');
+await one('tiny small env', tiny, { ...pick(now), ...base }, 'pipe');
+await one('server full env pipe', server, { ...process.env, ...base }, 'pipe');
+await one('server full env ignore', server, { ...process.env, ...base }, 'ignore');
+await one('server small env ignore (as shipped)', server, { ...pick(now), ...base }, 'ignore');
+await one('server small env pipe', server, { ...pick(now), ...base }, 'pipe');
+for (const n of more) await one(`server small + ${n}`, server, { ...pick([...now, n]), ...base }, 'ignore');
+await one('server small + all', server, { ...pick([...now, ...more]), ...base }, 'ignore');
+app.exit(0);
+}).catch((e) => { console.log('{"probe":' + JSON.stringify(String(e)) + '}'); app.exit(1); });
