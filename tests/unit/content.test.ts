@@ -14,11 +14,19 @@ describe('content pack', () => {
   it('has everything the pinned curriculum holds', () => {
     expect(index.lessons).toHaveLength(542);
     expect(index.lessons.filter((l) => l.hasQuiz)).toHaveLength(392);
-    expect(index.questions.filter((q) => q.kind !== 'daily' && q.topic !== 'scenarios')).toHaveLength(482);
+    expect(index.questions.filter((q) => q.origin === 'curriculum' && q.topic !== 'scenarios')).toHaveLength(482);
     expect(index.questions.filter((q) => q.topic === 'scenarios')).toHaveLength(60);
     expect(index.exercises).toHaveLength(51);
     expect(index.roles).toHaveLength(6);
     expect(existsSync(join(contentDir, 'LICENSE'))).toBe(true);
+  });
+
+  it('gives every lesson on a roadmap at least six questions of its own', () => {
+    const onRoadmap = new Set(index.roles.flatMap((r) => r.stages.flatMap((s) => s.lessons)));
+    const few = [...onRoadmap].filter((id) => index.questions.filter((q) => q.lessons.includes(id)).length < 6);
+    expect(onRoadmap.size).toBeGreaterThan(40);
+    expect(few).toEqual([]);
+    expect(new Set(index.questions.map((q) => q.id)).size).toBe(index.questions.length);
   });
 
   it('gives every lesson text and three different interview questions', () => {
