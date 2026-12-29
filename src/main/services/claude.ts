@@ -6,7 +6,9 @@ import { z, type ZodType } from 'zod';
 import type { ClaudeStatus } from '../../shared/types.ts';
 
 const LIMIT_MINUTES = 5;
-const SAFE = ['--restricted', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', '--permission-prompts', 'none'];
+/** Claude Code's settings files can hold an API key, which would win over the plan and be charged. */
+const NO_SETTINGS = ['--setting-sources', ''];
+const SAFE = [...NO_SETTINGS, '--restricted', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', '--permission-prompts', 'none'];
 
 export interface ClaudeUsage { percent: number; resetsAt: string | null }
 export interface AskOptions { prompt: string; system: string; cwd: string; dirs: readonly string[]; signal: AbortSignal; onText: (delta: string) => void; onTool: (text: string) => void }
@@ -35,11 +37,11 @@ export class ClaudeCode {
     if (!path || !existsSync(path)) return { state: 'missing', message: 'Claude Code was not found on this PC.' };
     try {
       const version = (await this.#run(path, ['--version'], '', tmpdir(), 15_000)).out.trim().split(' ')[0] ?? '';
-      const { out } = await this.#run(path, ['auth', 'status'], '', tmpdir(), 15_000);
-      const auth = JSON.parse(out) as { loggedIn?: boolean; authMethod?: string; subscriptionType?: string };
+      const { out } = await this.#run(path, [...NO_SETTINGS, 'auth', 'status'], '', tmpdir(), 15_000);
+      const auth = JSON.parse(out) as { loggedIn?: boolean; authMethod?: string; apiKeySource?: string; subscriptionType?: string };
       if (!auth.loggedIn) return { state: 'signed-out', message: 'Claude Code is not signed in.' };
       // Only a plan is ever used. An account that pays per call is refused, so it cannot be charged.
-      if (/api|console|key/i.test(auth.authMethod ?? '')) return { state: 'signed-out', message: 'Claude Code is signed in with an account that pays per use. Sign in with your Claude plan instead.' };
+      if (/api|console|key/i.test(auth.authMethod ?? '')) return { state: 'signed-out', message: `Claude Code is using an API key that is charged per use${auth.apiKeySource ? ` (${auth.apiKeySource})` : ''}, not your Claude plan.` };
       return { state: 'ready', plan: auth.subscriptionType ? auth.subscriptionType[0]!.toUpperCase() + auth.subscriptionType.slice(1) : '', version, path };
     } catch (error) {
       return { state: 'error', message: error instanceof ClaudeError ? error.message : 'Claude Code did not answer as expected. Updating it may help.' };

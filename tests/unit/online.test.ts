@@ -328,7 +328,9 @@ describe('Claude', () => {
     const said: Record<string, RegExp> = { limit: /reached its limit/, 'signed-out': /not signed in/, old: /claude update/, silent: /without a reply/ };
     for (const [mode, words] of Object.entries(said)) await expect(start({ mode }).online.assistant.send({ text: 'x', place: { screen: 'today', id: '' } })).rejects.toThrow(words);
     await expect(start({ mode: 'malformed' }).online.assistant.writeProblems({ about: 'x', kind: 'any', level: 0, count: 1 }, new AbortController().signal)).rejects.toThrow(/incomplete/);
-    expect(await start({ mode: 'pays-per-use' }).claude.status()).toMatchObject({ state: 'signed-out', message: expect.stringMatching(/pays per use/) });
+    expect(await start({ mode: 'pays-per-use' }).claude.status()).toMatchObject({ state: 'signed-out', message: expect.stringMatching(/API key.*\/login managed key/) });
+    // A key in Claude Code's own settings would win over the plan and be charged, so those settings are not read.
+    expect(await start({ mode: 'key-in-settings' }).claude.status()).toMatchObject({ state: 'ready', plan: 'Pro' });
     expect(await start().claude.status()).toMatchObject({ state: 'ready', plan: 'Pro', version: '2.1.358' });
     expect(JSON.stringify(await start().claude.status())).not.toContain('someone@');
   });

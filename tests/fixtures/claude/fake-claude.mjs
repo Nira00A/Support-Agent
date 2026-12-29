@@ -5,7 +5,13 @@ const args = process.argv.slice(2);
 const mode = process.env.FAKE_CLAUDE ?? 'ok';
 const say = (o) => process.stdout.write(`${JSON.stringify(o)}\n`);
 if (args[0] === '--version') { console.log('2.1.358 (Claude Code)'); process.exit(0); }
-if (args[0] === 'auth') { console.log(JSON.stringify(mode === 'signed-out' ? { loggedIn: false } : { loggedIn: true, authMethod: mode === 'pays-per-use' ? 'console' : 'claude.ai', subscriptionType: 'pro', email: 'someone@example.com' })); process.exit(0); }
+if (args.includes('auth')) {
+  const ownSettings = args[args.indexOf('--setting-sources') + 1] !== '' || !args.includes('--setting-sources');
+  const plan = { loggedIn: true, authMethod: 'claude.ai', subscriptionType: 'pro', email: 'someone@example.com' };
+  const key = { loggedIn: true, authMethod: 'api_key', apiKeySource: mode === 'pays-per-use' ? '/login managed key' : 'ANTHROPIC_API_KEY' };
+  console.log(JSON.stringify(mode === 'signed-out' ? { loggedIn: false } : mode === 'pays-per-use' || (mode === 'key-in-settings' && ownSettings) ? key : plan));
+  process.exit(0);
+}
 let prompt = '';
 for await (const chunk of process.stdin) prompt += chunk;
 if (process.env.FAKE_LOG) appendFileSync(process.env.FAKE_LOG, `${JSON.stringify({ args, prompt, cwd: process.cwd(), env: Object.keys(process.env) })}\n`);
