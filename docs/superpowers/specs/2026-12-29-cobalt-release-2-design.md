@@ -1,6 +1,6 @@
 # Cobalt release 2: design update
 
-Status: waiting for approval. It changes and extends the
+Status: approved on 2026-12-29 with the additions in section 17. It changes and extends the
 [approved design](2026-12-29-cobalt-design.md). Where the two differ, this one
 wins once approved.
 
@@ -29,7 +29,7 @@ itself, losing release 1 data, breaking another site's rules in the owner's name
 |---|---|
 | Remove the daily log | Gone from Today. Logs already written stay as files and appear in Notes. Their activity points stay. |
 | Notes on every lesson and question | A note panel beside each one (section 5) |
-| Back | An arrow beside every page title, Alt+Left and the mouse's back button. It returns to the same scroll position, tab and filters. |
+| Back | An arrow on every page below a main one, such as a lesson or question. Main pages have none. Also Alt+Left and the mouse's back button. It returns to the same scroll position, tab and filters. |
 | More questions on detailed lessons | 188 new questions, plus more on request (section 6) |
 | LeetCode lists | NeetCode 150, Blind 75, NeetCode 450 and own lists (section 7) |
 | Deep-ML style | Section 4 |
@@ -81,11 +81,13 @@ a folder the app prepares for it.
 Black ground, near-black panels, thin borders, white headings, Inter for text,
 a pixel font for the name and small readouts, pixel flame and robot. Blue is the
 accent. Green, amber and red mark difficulty, as in the screenshots. The light
-theme stays. Cobalt keeps its own mark and robot rather than Deep-ML's.
+theme stays. Cobalt's mark is a white pixel crescent moon with
+a blue star, drawn in the same blocky style as Deep-ML's.
 
-Navigation moves to the top: **Today, Learn** (roadmap, my maps, notes),
-**Practice** (questions, LeetCode, exercises), **Compete** (hackathons, calendar),
-**News, Jobs**.
+Navigation moves to the top: **Today, Learn** (roadmap, courses, notes), **My
+maps, Practice** (questions, LeetCode, reviews, exercises), **Compete**
+(hackathons, calendar), **News, Jobs, Settings**. My maps, Practice and Settings
+keep everything they do in release 1.
 
 | In the screenshots | In Cobalt |
 |---|---|
@@ -283,3 +285,45 @@ Two installers, each usable by itself. Both keep release 1 data.
    prerequisite network and the 188 questions.
 2. **Release 2.1:** Claude dock, LeetCode sync, news, hackathons, Kaggle and
    "Write more".
+
+## 17. Additions made at approval
+
+### Kept in place
+
+My maps, Practice and Settings stay as named entries in the top navigation.
+
+### Problems on request
+
+- In the dock, asking for problems ("five hard RAG debugging problems") makes
+  Claude write them, and Cobalt adds them to Practice.
+- "New problems" in Practice does the same from a short form: what about, how
+  hard, how many and which kind, including coding problems to solve in the editor.
+- Claude still cannot write files. It answers in a fixed shape, and Cobalt checks
+  every field, refuses anything malformed or already in the bank, and saves the
+  rest. They are labelled "Written by Claude", join reviews and activity like any
+  other question, and can be deleted.
+
+### Courses
+
+- A section under Learn for YouTube playlists and videos. Paste a link to add one,
+  or build a course from several links.
+- Videos play inside Cobalt in YouTube's own embedded player. A note sits under
+  the player, and "Insert time" adds a link that returns to that moment.
+- Each video remembers where it stopped and is marked as watched near its end, or
+  by hand. A course shows its progress, earns activity points and can have dates,
+  which puts it on the calendar.
+- Playlist contents come from YouTube's public feed, its embed information and the
+  player. No YouTube account or key is used. Private playlists and videos whose
+  owners forbid embedding open in the browser instead.
+
+**Architecture effect.** Only the player frame may load YouTube, inside the page's
+content policy. It cannot reach the app. YouTube sets its own cookies in that
+frame, and Settings can clear them.
+
+### Optimisation
+
+- Screens beyond Today load on first use. The editor, graph, diagrams and map
+  libraries are not in the first download.
+- Long tables show one page at a time. Lists read from the database use indexes.
+- Notes are indexed once and re-read only when their file changes.
+- Targets in section 14 are measured in the end-to-end tests.
