@@ -125,9 +125,13 @@ test('hackathons: draw a workflow with cards and lines, and find it again', asyn
   await expect(flow.locator('.react-flow__edge')).toHaveCount(1);
 
   // The button can be dragged in, and two cards joined by hand.
-  await flow.getByRole('button', { name: 'Add a card' }).dragTo(pane, { targetPosition: { x: 330, y: 480 } });
+  await flow.getByRole('button', { name: 'Add a card' }).dragTo(pane, { targetPosition: { x: 330, y: 390 } });
+  await expect(cards).toHaveCount(3);
+  const [dropped, board] = [(await cards.nth(2).boundingBox())!, (await pane.boundingBox())!];
+  expect(Math.abs(dropped.y + dropped.height / 2 - board.y - 390)).toBeLessThan(6);
   await page.keyboard.type('Show it');
   await page.keyboard.press('Escape');
+  await expect(cards.nth(2)).toHaveText('Show it');
   const [a, b] = [(await cards.nth(1).locator('[data-handleid="bottom"]').boundingBox())!, (await cards.nth(2).locator('[data-handleid="top"]').boundingBox())!];
   await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
   await page.mouse.down();
