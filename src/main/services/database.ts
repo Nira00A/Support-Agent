@@ -121,6 +121,11 @@ const MIGRATIONS = [
   `
   CREATE TABLE hackathon_workflows (hackathon_id TEXT PRIMARY KEY, cards TEXT NOT NULL, lines TEXT NOT NULL) STRICT;
   `,
+  `
+  ALTER TABLE messages ADD COLUMN agent TEXT NOT NULL DEFAULT 'claude';
+  ALTER TABLE claude_calls ADD COLUMN agent TEXT NOT NULL DEFAULT 'claude';
+  INSERT INTO settings SELECT 'agentsTold', '["claude"]' FROM settings WHERE key = 'claudeTold' AND value = 'true';
+  `,
 ];
 
 export class DamagedDatabaseError extends Error {}

@@ -4,7 +4,7 @@ import {
   APPLICATION_STATUSES, type ActivityDay, type ActivityEvent, type Application, type ContentIndex, type CustomMap, type CustomMapSummary, type Editor,
   type ExerciseMeta, type ImportResult, type LessonMeta, type LessonProgress, type MapStage, type MoveCheck, type Platform, type Question, type QuizQuestion,
   type QuizResult, type Rating, type SearchHit, type Settings, type StorageState, type TodayView, type TopicStrength, PROBLEM_KINDS, ITEM_KINDS,
-  type AppEvent, type Article, type CalendarItem, type ChatMessage, type ChatSummary, type ClaudeStatus, type Course, type Edition, type Focus, type Hackathon,
+  type AppEvent, type Article, type CalendarItem, type ChatMessage, type ChatSummary, type AgentView, AGENT_IDS, type Course, type Edition, type Focus, type Hackathon,
   type LeetProblem, type LeetState, type NewsState, type Note, type NoteGraph, type NoteSaved, type NoteSummary, type OwnEvent, type Playlist, type SourceState, type SyncState, type UpdateState, type Workflow, CARD_COLORS,
 } from './types.ts';
 
@@ -62,8 +62,8 @@ export const API = {
   'settings.get': none,
   'settings.update': z.object({
     onboarded: z.boolean(), role: id, maxLevel: level, interviewOn: day.nullable(), minutesPerDay: z.int().min(10).max(960), theme: z.enum(['dark', 'light']),
-    editor: text(1000), claudePath: z.literal(''), foundations: z.array(id).max(100), leetcodeInPlan: z.boolean(), todayFollows: z.enum(['curriculum', 'path']), newsOn: z.boolean(), newsSummaries: z.boolean(), updatesOn: z.boolean(),
-    hackathonsOn: z.boolean(), hackathonIdeas: z.boolean(), claudeNotes: z.boolean(), claudeJobs: z.boolean(), claudeTold: z.boolean(),
+    editor: text(1000), claudePath: z.literal(''), gptPath: z.literal(''), geminiPath: z.literal(''), agent: z.enum(AGENT_IDS), agentModel: z.partialRecord(z.enum(AGENT_IDS), z.string().max(200).regex(/^([\w][\w.:/-]*)?$/)), agentFull: z.boolean(), foundations: z.array(id).max(100), leetcodeInPlan: z.boolean(), paths: z.array(id).max(50), newsOn: z.boolean(), newsSummaries: z.boolean(), updatesOn: z.boolean(),
+    hackathonsOn: z.boolean(), hackathonIdeas: z.boolean(), claudeNotes: z.boolean(), claudeJobs: z.boolean(), agentsTold: z.array(z.enum(AGENT_IDS)).max(10),
   }).partial(),
 
   'content.index': none,
@@ -190,8 +190,8 @@ export const API = {
   'news.search': text(200),
   'news.refresh': none,
 
-  'claude.status': none,
-  'claude.pick': none,
+  'agent.status': z.enum(AGENT_IDS),
+  'agent.pick': z.enum(['claude', 'gpt', 'gemini']),
   'chat.list': none,
   'chat.messages': id,
   'chat.remove': id,
@@ -350,8 +350,8 @@ export interface Results {
   'news.search': Article[];
   'news.refresh': void;
 
-  'claude.status': { status: ClaudeStatus; callsToday: number; usage: { percent: number; resetsAt: string | null } | null };
-  'claude.pick': void;
+  'agent.status': AgentView;
+  'agent.pick': void;
   'chat.list': ChatSummary[];
   'chat.messages': ChatMessage[];
   'chat.remove': void;
@@ -372,7 +372,7 @@ export interface Bridge {
   call(method: string, input: unknown): Promise<Reply>;
   /** Runs before the window closes. Resolving false keeps it open, because something could not be saved. */
   onClosing(save: () => Promise<boolean>): void;
-  /** Things that happen in the main process, such as Claude's words arriving. Returns a way to stop listening. */
+  /** Things that happen in the main process, such as an agent's words arriving. Returns a way to stop listening. */
   onEvent(listener: (event: AppEvent) => void): () => void;
   onMoveProgress(listener: (progress: MoveProgress) => void): () => void;
 }

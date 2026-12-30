@@ -1,10 +1,11 @@
 import { formatDay } from '../../shared/dates.ts';
-import type { Forecast, PlanItem, Settings, TodayView } from '../../shared/types.ts';
+import type { Forecast, PlanItem, TodayView } from '../../shared/types.ts';
+import { PathSelect } from '../components/MyPaths.tsx';
 import { DailyBanner } from '../components/DailyBanner.tsx';
 import { Icon } from '../components/marks.tsx';
 import { SideColumn } from '../components/SideColumn.tsx';
 import { Empty, Inline, Meter, PageHead } from '../components/ui.tsx';
-import { duration, LEVELS, plural, toast, useAction, useCall } from '../lib.ts';
+import { content, duration, plural, toast, useAction, useCall } from '../lib.ts';
 
 const LINKS: Record<PlanItem['kind'], string> = { lesson: 'lesson', review: 'question', question: 'question', daily: 'question', leetcode: 'leetcode', 'leetcode-review': 'leetcode' };
 const KINDS: Record<PlanItem['kind'], string> = { lesson: 'Lesson', review: 'Review', question: 'Question', daily: 'Daily', leetcode: 'LeetCode', 'leetcode-review': 'LeetCode review' };
@@ -13,15 +14,16 @@ export function Today() {
   const { data, error } = useCall('today.get');
   const tick = useAction('today.tick');
   const replan = useAction('today.replan', () => toast('Plan rebuilt'));
-  const follow = useAction('settings.update', (s: Settings) => toast(s.todayFollows === 'path' ? 'Today now follows My path' : 'Today now goes through everything'));
+  const { data: settings } = useCall('settings.get');
   if (error) throw error;
-  if (!data) return null;
+  if (!data || !settings) return null;
+  const role = content().index.roles.find((r) => r.id === settings.role)!;
   const items = data.items.filter((i) => i.kind !== 'daily');
   const left = data.items.filter((i) => !i.done);
 
   return (
     <div className="page">
-      <PageHead title="Today" detail={headline(data)} />
+      <PageHead title="Today" detail={headline(data)}><label className="path-select">Path <PathSelect settings={settings} /></label></PageHead>
       <div className="with-side">
         <div className="stack">
           <DailyBanner hideable={false} />
@@ -37,13 +39,13 @@ export function Today() {
                 <li key={item.kind + item.id} className={item.done ? 'done' : undefined}>
                   <input type="checkbox" checked={item.done} disabled={item.kind !== 'lesson'} aria-label={`${item.title} done`}
                     title={item.kind === 'lesson' ? "Tick when you finish today's share" : 'Ticks itself once you answer'} onChange={(e) => tick.mutate({ id: item.id, done: e.target.checked })} />
-                  <a href={`#/${LINKS[item.kind]}/${item.id}`}><span><Inline text={item.title} /></span><span className="muted">{KINDS[item.kind]}, {duration(item.minutes)}</span></a>
+                  <a href={`#/${LINKS[item.kind]}/${item.id}`}><span><Inline text={item.title} /></span><span className="muted">{item.kind === 'lesson' && item.core ? `Core for ${role.title}` : KINDS[item.kind]}, {duration(item.minutes)}</span></a>
                 </li>
               ))}
             </ul>
-            {data.place && <Journey place={data.place} />}
-            <Outlook forecast={data.forecast} daysLeft={data.daysLeft} whole={data.place !== null} />
-            <p className="hint">{data.place ? 'Every lesson and question in order, from maths to the last project.' : 'Only what My path needs.'} <button type="button" className="link" onClick={() => follow.mutate({ todayFollows: data.place ? 'path' : 'curriculum' })}>{data.place ? 'Follow My path instead' : 'Go through everything instead'}</button></p>
+            <Journey place={data.place} />
+            <Outlook forecast={data.forecast} daysLeft={data.daysLeft} />
+            <p className="hint">Each day has the next lesson from the start of your path and one from the core of the role. <a href="#/roadmap">See the whole path</a>.</p>
           </section>
           <div className="pair"><Deadline /><NewsCard /></div>
           {data.nextSteps.length > 0 && (
@@ -59,14 +61,14 @@ export function Today() {
   );
 }
 
-/** The whole curriculum as one line, a piece for each phase, as wide as the phase is long. */
-function Journey({ place }: { place: NonNullable<TodayView['place']> }) {
+/** The path as one line, a piece for each group of lessons, as wide as the group is long. */
+function Journey({ place }: { place: TodayView['place'] }) {
   const at = place.findIndex((p) => p.done < p.total);
   const done = place.reduce((n, p) => n + p.done, 0);
   const here = place[at];
   return (
     <div className="journey">
-      <p><span>{here ? <><b>{here.title}</b> <span className="muted">{here.done} of {here.total} lessons</span></> : <b>Every phase is finished</b>}</span><span className="muted">{done} of {place.reduce((n, p) => n + p.total, 0)} in all</span></p>
+      <p><span>{here ? <><b>{here.title}</b> <span className="muted">{here.done} of {here.total} lessons</span></> : <b>You finished this path</b>}</span><span className="muted">{done} of {place.reduce((n, p) => n + p.total, 0)} in all</span></p>
       <div aria-hidden="true">{place.map((p, i) => <i key={p.title} title={`${p.title}: ${p.done} of ${p.total}`} className={i === at ? 'here' : undefined} style={{ flexGrow: p.total }}><b style={{ transform: `scaleX(${p.done / p.total})` }} /></i>)}</div>
       {here && place[at + 1] && <p className="hint">Then {place.slice(at + 1, at + 4).map((p) => p.title).join(', ')}{at + 4 < place.length ? ` and on to ${place.at(-1)!.title}` : ''}.</p>}
     </div>
@@ -98,18 +100,11 @@ function NewsCard() {
   );
 }
 
-function Outlook({ forecast: f, daysLeft, whole }: { forecast: Forecast; daysLeft: number | null; whole: boolean }) {
+function Outlook({ forecast: f, daysLeft }: { forecast: Forecast; daysLeft: number | null }) {
   if (f.remainingMinutes === 0) return null;
   const finish = formatDay(f.finishDay, { day: 'numeric', month: 'long', year: 'numeric' });
   if (daysLeft === null) return <p className="hint">{duration(f.remainingMinutes)} of work remains. At this pace you finish on {finish}.</p>;
   if (daysLeft < 0) return <p className="hint">Your interview date has passed. <a href="#/settings">Set the next one</a>, or carry on: {duration(f.remainingMinutes)} remains.</p>;
   if (f.overMinutes === 0) return <p className="hint">On track. {duration(f.remainingMinutes)} remains, and you finish on {finish}.</p>;
-  if (whole) return <p className="notice">Everything from start to end needs {duration(f.overMinutes)} more than you have before your interview. My path covers what the interview asks first.</p>;
-  const dropped = [...f.dropped.map((d) => `${d.count} ${LEVELS[d.level].toLowerCase()} questions`), ...(f.droppedLeetcode ? [plural(f.droppedLeetcode, 'LeetCode problem')] : [])].join(' and ');
-  return (
-    <p className="notice">
-      The full plan needs {duration(f.overMinutes)} more than you have. {dropped && `It now leaves out ${dropped}. `}
-      {f.shortMinutes > 0 && `That is still ${duration(f.shortMinutes)} short. `}<a href="#/settings">Change the date or daily time</a>.
-    </p>
-  );
+  return <p className="notice">The whole path needs {duration(f.overMinutes)} more than you have before your interview. The core lessons come up every day, so you reach those first. <a href="#/settings">Change the date or daily time</a>.</p>;
 }

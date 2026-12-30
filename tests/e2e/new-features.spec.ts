@@ -1,8 +1,9 @@
 import type { LeetState } from '../../src/shared/types.ts';
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { addDays, formatDay, localDay } from '../../src/shared/dates.ts';
 import { collectLinks, expect, go, openedLinks, RAG, test, writeNote } from './cobalt.ts';
+import { fakeOllama } from '../fixtures/agents/fake-ollama.ts';
 import { PLAYLIST_LINK } from './web.ts';
 
 const dayName = (n: number) => formatDay(addDays(localDay(), n), { day: 'numeric', month: 'long' });
@@ -76,14 +77,14 @@ test('hackathons: filter by prize money, star, and find the starred ones again',
   await expect(page.getByText('Nothing is starred yet')).toBeVisible();
 });
 
-test('hackathons: ideas are new each time, and Claude is seen working', async ({ cobalt }) => {
+test('hackathons: ideas are new each time, and the agent is seen working', async ({ cobalt }) => {
   cobalt.env['FAKE_WAIT'] = '1500';
   const { page } = await cobalt.start();
   await go(page, '#/hackathons');
   await page.getByRole('article').filter({ hasText: 'Sample Agents Challenge' }).getByRole('heading').getByRole('link').click();
   await expect(page.getByRole('heading', { name: 'Ship log' })).toBeVisible();
   await page.getByRole('button', { name: 'Three more ideas' }).click();
-  const working = page.getByRole('status', { name: 'Claude is working on new ideas' });
+  const working = page.getByRole('status', { name: 'Working on new ideas' });
   await expect(working).toContainText('your 1 earlier idea');
   // Leaving and coming back does not lose sight of it.
   await go(page, '#/today');
@@ -160,18 +161,37 @@ test('hackathons: draw a workflow with cards and lines, and find it again', asyn
   await expect(flow).not.toHaveClass(/full/);
 });
 
-test('today starts with maths and can follow My path instead', async ({ cobalt }) => {
+test('today follows the chosen path, and every chosen path is kept with its progress', async ({ cobalt }) => {
   const { page } = await cobalt.start();
   const plan = page.locator('.plan li');
-  await expect(plan.first()).toContainText('Linear Algebra Intuition');
-  await expect(plan.filter({ hasText: 'Question' }).first()).toBeVisible();
-  await expect(page.locator('.journey')).toContainText('0 of 22 lessons');
-  await page.getByRole('button', { name: 'Follow My path instead' }).click();
-  await expect(plan.first()).not.toContainText('Linear Algebra Intuition');
+  const path = page.getByLabel('Path', { exact: true });
+  await expect(plan.first()).toContainText('Core for Applied AI engineer');
+  const before = await plan.allInnerTexts();
+  const first = await plan.first().getByRole('link').first().getAttribute('href');
+  await page.evaluate(async (id) => window.cobalt.call('progress.known', { id, known: true }), first!.replace('#/lesson/', ''));
+  await path.selectOption({ label: 'AI data engineer' });
+  await expect(plan.first()).toContainText('Core for AI data engineer');
+  expect(await plan.allInnerTexts()).not.toEqual(before);
+
+  await go(page, '#/roadmap');
+  const mine = page.getByRole('list', { name: 'My paths' });
+  await expect(mine.getByRole('listitem')).toHaveCount(3);
+  await expect(mine.getByRole('listitem').filter({ hasText: 'AI data engineer' })).toContainText('Today follows this path');
+  await expect(mine.getByRole('listitem').filter({ hasText: 'Applied AI engineer' })).toContainText('1 of 108 lessons');
+  await expect(page.locator('.level')).toHaveCount(103);
+  await mine.getByRole('button', { name: 'Switch to this path' }).click();
+  await expect(page.locator('.level')).toHaveCount(108);
+  await expect(mine.getByRole('listitem').filter({ hasText: 'Applied AI engineer' })).toContainText('1 of 108 lessons');
+
+  // Settings does the same.
   await go(page, '#/settings');
-  await page.getByRole('radio', { name: 'Everything, from maths to the end' }).click();
+  await page.getByLabel('Role').selectOption({ label: 'Agentic AI engineer' });
   await go(page, '#/today');
-  await expect(plan.first()).toContainText('Linear Algebra Intuition');
+  await expect(plan.first()).toContainText('Core for Agentic AI engineer');
+  await go(page, '#/roadmap');
+  await expect(mine.getByRole('listitem')).toHaveCount(4);
+  await mine.getByRole('button', { name: 'Remove AI data engineer' }).click();
+  await expect(mine.getByRole('listitem')).toHaveCount(3);
 });
 
 test('roadmap: every role has a path, and they show how to get from one to another', async ({ cobalt }) => {
@@ -188,8 +208,8 @@ test('roadmap: every role has a path, and they show how to get from one to anoth
   await expect(page.getByRole('heading', { name: 'Agentic AI engineer', level: 2, exact: true })).toBeVisible();
   await expect(page.locator('.stage').first()).toContainText('From scratch');
   await expect(page.locator('.stage').last()).toContainText('Advanced');
-  await page.getByRole('button', { name: 'Make this my role' }).click();
-  await expect(page.getByText('Your role in Settings')).toBeVisible();
+  await page.getByRole('button', { name: 'Choose this path' }).click();
+  await expect(page.getByText('Today follows this path')).toBeVisible();
   await page.locator('.level .key').first().click();
   await expect(page.getByRole('button', { name: 'Back' })).toBeVisible();
 });
@@ -285,15 +305,15 @@ test('LeetCode: connect, see what is solved, and plan a review', async ({ cobalt
 
 test('Claude: ask in the dock, get new problems, and delete one', async ({ cobalt }) => {
   const { page } = await cobalt.start();
-  await page.getByRole('button', { name: 'Open Claude Code' }).click();
-  const dock = page.getByRole('dialog', { name: 'Claude Code' });
+  await page.getByRole('button', { name: 'Open agent' }).click();
+  const dock = page.getByRole('dialog', { name: 'Agent', exact: true });
   await dock.getByRole('button', { name: 'Got it' }).click();
-  await dock.getByLabel('Message Claude').fill('Please write problems on chunking');
+  await dock.getByLabel('Message', { exact: true }).fill('Please write problems on chunking');
   await page.keyboard.press('Enter');
   await expect(dock.getByText('2 new problems in Practice')).toBeVisible();
   await dock.getByRole('link', { name: 'Split a list' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Split a list' })).toBeVisible();
-  await expect(page.getByText('Written by Claude')).toBeVisible();
+  await expect(page.getByText('Written by AI')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open in editor' })).toBeVisible();
   await dock.getByRole('button', { name: 'Delete Split a list' }).click();
   await expect(dock.getByText('1 new problem in Practice')).toBeVisible();
@@ -313,11 +333,11 @@ test('Claude: ask in the dock, get new problems, and delete one', async ({ cobal
 test('Claude: a reached limit is explained and nothing else stops', async ({ cobalt }) => {
   cobalt.env['FAKE_CLAUDE'] = 'limit';
   const { page } = await cobalt.start();
-  await page.getByRole('button', { name: 'Open Claude Code' }).click();
-  await page.getByLabel('Message Claude').fill('Hello');
+  await page.getByRole('button', { name: 'Open agent' }).click();
+  await page.getByLabel('Message', { exact: true }).fill('Hello');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('alert')).toContainText('Your Claude plan has reached its limit');
-  await expect(page.getByLabel('Message Claude')).toHaveValue('Hello');
+  await expect(page.getByLabel('Message', { exact: true })).toHaveValue('Hello');
   await go(page, '#/news');
   await expect(page.locator('.story')).toHaveCount(7);
 });
@@ -403,4 +423,61 @@ test('updates: checking by hand, and switching the check off', async ({ cobalt }
   await expect(page.getByText('This is the newest version.')).toBeVisible();
   await page.getByRole('checkbox', { name: /Look for updates by itself/ }).or(page.getByRole('switch', { name: /Look for updates by itself/ })).first().click();
   await expect.poll(() => page.evaluate(async () => { const s = await window.cobalt.call('settings.get', undefined); return s.ok && (s.value as { updatesOn: boolean }).updatesOn; })).toBe(false);
+});
+
+test('agent: GPT down the right side of the window, from top to bottom', async ({ cobalt }) => {
+  cobalt.env['COBALT_CODEX'] = resolve('tests/fixtures/agents/fake-codex.mjs');
+  const first = await cobalt.start();
+  let { page } = first;
+  await page.getByRole('button', { name: 'Open agent' }).click();
+  const dock = page.getByRole('dialog', { name: 'Agent', exact: true });
+  await dock.getByLabel('Agent', { exact: true }).selectOption({ label: 'GPT' });
+  await expect(dock).toContainText('Your ChatGPT plan');
+  await expect(dock).toContainText('goes to OpenAI');
+  await dock.getByRole('button', { name: 'Got it' }).click();
+  await dock.getByLabel('Model for GPT').selectOption({ label: 'GPT-6 Astra' });
+  await dock.getByRole('button', { name: 'Full height' }).click();
+  const fills = async () => {
+    await expect(dock).toHaveClass(/full/);
+    await expect.poll(async () => {
+      const [box, main, window] = [await dock.boundingBox(), await page.locator('main').boundingBox(), await page.evaluate(() => [innerWidth, innerHeight])];
+      const width = Math.max(320, window[0]! * 0.2);
+      return [box!.y, box!.height - window[1]!, Math.round(box!.width - width), Math.round(box!.x + box!.width - window[0]!), Math.round(main!.x + main!.width - box!.x)];
+    }).toEqual([0, 0, 0, 0, 0]);
+  };
+  await fills();
+  await expect(page.getByRole('button', { name: 'Close agent' })).toBeHidden();
+  await dock.getByLabel('Message', { exact: true }).fill('What matters in chunking?');
+  await page.keyboard.press('Enter');
+  await expect(dock.getByText('Measure it on your own questions.')).toBeVisible();
+  const last = JSON.parse(readFileSync(join(cobalt.root, 'claude.jsonl'), 'utf8').trim().split('\n').at(-1)!) as { args: string[] };
+  expect(last.args).toEqual(expect.arrayContaining(['gpt-6-astra', 'features.shell_tool=false']));
+
+  // It is part of the window, so it is still there after a restart.
+  await first.app.close();
+  ({ page } = await cobalt.open());
+  await expect(page.getByRole('dialog', { name: 'Agent', exact: true })).toHaveClass(/open/);
+  await page.getByRole('button', { name: 'Small window' }).click();
+  await expect(page.getByRole('dialog', { name: 'Agent', exact: true })).not.toHaveClass(/full/);
+  await expect(page.getByRole('button', { name: 'Close agent' })).toBeVisible();
+});
+
+test('agent: a local model answers, and one that is not connected says how', async ({ cobalt }) => {
+  const ollama = await fakeOllama();
+  cobalt.env['COBALT_OLLAMA'] = ollama.url;
+  cobalt.env['COBALT_AGY'] = join(cobalt.root, 'nothing.exe');
+  const { page } = await cobalt.start();
+  await go(page, '#/settings/apps');
+  await page.getByRole('button', { name: 'Use Gemini' }).click();
+  const gemini = page.locator('.connection').filter({ has: page.getByRole('heading', { name: 'Gemini', exact: true }) });
+  await expect(gemini.getByText('Antigravity CLI was not found on this PC.')).toBeVisible();
+  await page.getByRole('button', { name: 'Use DeepSeek and local' }).click();
+  await page.getByRole('button', { name: 'Open agent' }).click();
+  const dock = page.getByRole('dialog', { name: 'Agent', exact: true });
+  await expect(dock.getByLabel('Model for DeepSeek and local')).toContainText('Automatic (deepseek-r1:8b)');
+  await dock.getByLabel('Message', { exact: true }).fill('What matters in chunking?');
+  await page.keyboard.press('Enter');
+  await expect(dock.getByText('Small chunks win.')).toBeVisible();
+  await expect(dock.getByText('secret plan')).toHaveCount(0);
+  ollama.close();
 });

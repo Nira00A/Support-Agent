@@ -120,10 +120,10 @@ function Questions({ tab, find: { query, topic, unsolved }, page, setPage }: { t
         <div className="chips">
           <button type="button" className="chip" aria-pressed={starred} onClick={() => first(setStarred)(!starred)}><Icon name="star" size={13} />Starred</button>
           {(['easy', 'medium', 'hard'] as const).map((d) => <button key={d} type="button" className={`chip ${d}`} aria-pressed={level === d} onClick={() => first(setLevel)(level === d ? '' : d)}><i className="bead" />{d[0]!.toUpperCase() + d.slice(1)}</button>)}
-          <button type="button" className="chip" aria-pressed={claude} onClick={() => first(setClaude)(!claude)}>Written by Claude</button>
+          <button type="button" className="chip" aria-pressed={claude} onClick={() => first(setClaude)(!claude)}>Written by AI</button>
         </div>
       </div>
-      {list.length === 0 ? <Empty>{claude ? 'Claude has written nothing here yet. Use "New problems" above, or ask in the chat.' : 'No questions match. Clear a filter or change the search.'}</Empty> : (
+      {list.length === 0 ? <Empty>{claude ? 'Nothing here was written by AI yet. Use "New problems" above, or ask in the chat.' : 'No questions match. Clear a filter or change the search.'}</Empty> : (
         <table className="questions">
           <colgroup><col style={{ width: 60 }} /><col /><col style={{ width: 116 }} /><col style={{ width: 210 }} /><col style={{ width: 124 }} /></colgroup>
           <thead><tr><th scope="col">#</th><th scope="col">Title</th><th scope="col">Difficulty</th><th scope="col">Topic</th><th scope="col">Status</th></tr></thead>
@@ -174,7 +174,7 @@ function Exercises() {
   const [level, setLevel] = useKept('ex-level', '');
   if (!passed) return null;
   const { exercises, questions } = content().index;
-  const written = questions.filter((q) => q.coding).map((q) => ({ id: q.id, title: q.title, difficulty: DIFFICULTY[q.level] as string, minutes: q.minutes, route: `question/${q.id}`, by: 'Claude' }));
+  const written = questions.filter((q) => q.coding).map((q) => ({ id: q.id, title: q.title, difficulty: DIFFICULTY[q.level] as string, minutes: q.minutes, route: `question/${q.id}`, by: 'AI' }));
   const all = [...written, ...exercises.map((e) => ({ ...e, route: `exercise/${e.id}`, by: 'Curriculum' }))];
   const list = all.filter((e) => !level || e.difficulty === level);
   return (
@@ -270,7 +270,7 @@ export function QuestionScreen({ id }: { id: string }) {
         </div>
         <NotePanel item={`question/${id}`} title={question.title.replaceAll('`', '')} />
       </div>
-      {removing && <Confirm title="Delete this problem?" text="Claude wrote it for you. Your answers to it stay in your activity." action="Delete problem" onConfirm={() => remove.mutate(id)} onClose={() => setRemoving(false)} />}
+      {removing && <Confirm title="Delete this problem?" text="It was written for you by AI. Your answers to it stay in your activity." action="Delete problem" onConfirm={() => remove.mutate(id)} onClose={() => setRemoving(false)} />}
     </div>
   );
 }

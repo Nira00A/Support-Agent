@@ -54,12 +54,14 @@ describe('editors', () => {
 describe('custom maps', () => {
   it('saves, lists with live progress, and removes', () => {
     const s = setup();
-    const id = s.roadmaps.create('My plan', s.learning.map(s.settings.get()));
+    const path = s.learning.map(s.settings.get()).slice(0, 2);
+    const size = path.flatMap((x) => x.levels).length;
+    const id = s.roadmaps.create('My plan', path);
     const map = s.roadmaps.get(id);
-    expect(map.nodes).toHaveLength(12);
-    expect(map.edges).toHaveLength(11);
+    expect(map.nodes).toHaveLength(size);
+    expect(map.edges).toHaveLength(size - 1);
     s.roadmaps.save({ ...map, title: 'Renamed', nodes: [...map.nodes, { id: 't', kind: 'text', ref: '', label: 'Revise', color: 'gold', done: true, x: 0, y: 0 }] });
-    expect(s.roadmaps.list((l) => l === map.nodes[0]!.ref)).toMatchObject([{ id, title: 'Renamed', nodes: 13, done: 2 }]);
+    expect(s.roadmaps.list((l) => l === map.nodes[0]!.ref)).toMatchObject([{ id, title: 'Renamed', nodes: size + 1, done: 2 }]);
     expect(readdirSync(join(s.db.dir, 'roadmaps'))).toEqual([`${id}.json`]);
     s.roadmaps.remove(id);
     expect(s.roadmaps.list(() => false)).toEqual([]);

@@ -2,7 +2,7 @@ import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Assistant } from '../../src/main/services/assistant.ts';
-import type { ClaudeCode } from '../../src/main/services/claude.ts';
+import type { Agents } from '../../src/main/services/agents.ts';
 import { sameIdea } from '../../src/main/services/ideas.ts';
 import { paysMoney } from '../../src/shared/prizes.ts';
 import type { HackathonIdea, Workflow } from '../../src/shared/types.ts';
@@ -80,9 +80,9 @@ describe('ideas that differ', () => {
   const claude = (...replies: HackathonIdea[][]) => {
     const prompts: string[] = [];
     const fake = { structured: async (_: string, prompt: string) => { prompts.push(prompt); return { hackathons: [{ number: 1, directions: [], ideas: replies.shift() ?? [] }] }; } };
-    return { prompts, code: fake as unknown as ClaudeCode };
+    return { prompts, code: { current: () => fake } as unknown as Agents };
   };
-  const start = (code: ClaudeCode) => {
+  const start = (code: Agents) => {
     const s = setup();
     s.hackathons.merge([listing('a/1'), listing('a/2')]);
     return { s, assistant: new Assistant(s, code, () => {}) };
@@ -112,9 +112,9 @@ describe('ideas that differ', () => {
 
   it('keeps what it has if the second call fails, and says so if nothing is new', async () => {
     const failing = claude([other]);
-    const structured = failing.code.structured.bind(failing.code);
+    const structured = failing.code.current().structured.bind(failing.code);
     let calls = 0;
-    failing.code.structured = (async (...a: Parameters<typeof structured>) => { if (++calls === 2) throw new Error('Limit'); return structured(...a); }) as typeof failing.code.structured;
+    failing.code.current().structured = (async (...a: Parameters<typeof structured>) => { if (++calls === 2) throw new Error('Limit'); return structured(...a); }) as typeof structured;
     const one = start(failing.code);
     await one.assistant.ideas([one.s.hackathons.get('a/1')], 3, signal);
     expect(one.s.hackathons.get('a/1').ideas).toHaveLength(1);

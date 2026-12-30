@@ -152,7 +152,7 @@ function Ideas({ h, onUse }: { h: Hackathon; onUse: (idea: HackathonIdea) => voi
     <section className="card">
       <header className="section-head"><h2>Ideas</h2>{h.ideas.length > 0 && <span className="count">{h.ideas.length}</span>}{!running && <button type="button" className="push" onClick={() => get.mutate(h.id)}>{h.ideas.length ? 'Three more ideas' : 'Get three ideas'}</button>}</header>
       {running && <Thinking since={running.since} known={h.ideas.length} />}
-      {h.ideas.length === 0 && !running && <p className="muted">Claude suggests projects that fit your role and what you have studied. It reads every idea you already have, so new ones differ. It uses one or two calls from your plan.</p>}
+      {h.ideas.length === 0 && !running && <p className="muted">Your agent suggests projects that fit your role and what you have studied. It reads every idea you already have, so new ones differ. It uses one or two calls from your plan.</p>}
       {h.ideas.length > 0 && (
         <ul className="ideas">
           {[...h.ideas].reverse().map((i, n) => (

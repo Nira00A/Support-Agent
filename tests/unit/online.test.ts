@@ -2,7 +2,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ClaudeCode, cleanEnv, findClaude } from '../../src/main/services/claude.ts';
+import { Agents } from '../../src/main/services/agents.ts';
+import { cleanEnv, findClaude } from '../../src/main/services/claude.ts';
 import { extractProblems } from '../../src/main/services/assistant.ts';
 import { Fetcher, type Fetch } from '../../src/main/services/fetcher.ts';
 import { Online, type LeetSync } from '../../src/main/services/online.ts';
@@ -26,11 +27,11 @@ function start({ mode = 'ok', fetch = () => new Response('', { status: 500 }), l
   const events: AppEvent[] = [];
   const asked: string[] = [];
   const secrets = new Secrets(join(dir, 'secrets.json'), { available: () => true, encrypt: (t) => Buffer.from(t).reverse(), decrypt: (b) => Buffer.from(b).reverse().toString() });
-  const claude = new ClaudeCode({ chosen: () => fake, log: (kind, ok) => s.db.run('INSERT INTO claude_calls (day, kind, ok) VALUES (?, ?, ?)', s.today.today(), kind, ok ? 1 : 0), env: { ...process.env, FAKE_CLAUDE: mode, FAKE_LOG: log, ANTHROPIC_API_KEY: 'secret' } });
-  const online = new Online(s, { claude, secrets, leetSync, emit: (e) => events.push(e), fetcher: new Fetcher(async (url, init) => { asked.push(url); return fetch(url, init); }, 300) });
+  const agents = new Agents({ settings: () => s.settings.get(), stand: { claude: fake }, log: (agent, kind, ok) => s.db.run('INSERT INTO claude_calls (day, kind, ok, agent) VALUES (?, ?, ?, ?)', s.today.today(), kind, ok ? 1 : 0, agent), env: { ...process.env, FAKE_CLAUDE: mode, FAKE_LOG: log, ANTHROPIC_API_KEY: 'secret' } });
+  const online = new Online(s, { agents, secrets, leetSync, emit: (e) => events.push(e), fetcher: new Fetcher(async (url, init) => { asked.push(url); return fetch(url, init); }, 300) });
   open.push(online);
   const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { args: string[]; prompt: string; cwd: string; env: string[] }) : []);
-  return { ...s, online, claude, secrets, events, asked, calls, dir };
+  return { ...s, online, claude: agents.get('claude'), secrets, events, asked, calls, dir };
 }
 const feeds = (title = 'New model') => (url: string) => new Response(url.includes('openai.com') ? rss([[title, `https://openai.com/${title.replace(/\W/g, '-')}`, NOW]]) : '', { status: url.includes('openai.com') ? 200 : 503 });
 const quiet = { newsSummaries: false, hackathonIdeas: false, hackathonsOn: false };
@@ -279,7 +280,7 @@ describe('Claude', () => {
     const s = start();
     s.applications.save({ platformId: 1, company: 'Acme', role: 'AI', status: 'applied', appliedOn: null, location: '', link: '', contact: 'priya@example.com', nextStep: '', nextStepOn: null, notes: '' });
     const { chat, message } = await s.online.assistant.send({ text: 'What matters in chunking?', place: { screen: 'lesson', id: RAG } });
-    expect(message).toEqual({ role: 'claude', text: 'Chunk size matters.', added: [] });
+    expect(message).toEqual({ role: 'claude', agent: 'claude', text: 'Chunk size matters.', added: [] });
     expect(s.events.filter((e) => e.type === 'chat').map((e) => e.delta).join('')).toBe('Chunk size matters.');
     expect(s.events).toContainEqual({ type: 'chat-tool', chat, text: 'Reading plan.md' });
     expect(s.claude.usage?.percent).toBe(31);

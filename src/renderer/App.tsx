@@ -72,7 +72,11 @@ function Ready() {
 function Shell() {
   const { screen, id } = useRoute();
   const main = useRef<HTMLElement>(null);
-  const [dock, setDock] = useState<'never' | 'open' | 'closed'>('never');
+  const { data: settings } = useCall('settings.get');
+  const full = settings?.agentFull ?? false;
+  // A panel down the right side is part of the window, so it is there again after a restart.
+  const [dock, setDock] = useState<'never' | 'open' | 'closed'>(() => (full && localStorage.getItem('agent') === 'open' ? 'open' : 'never'));
+  useEffect(() => localStorage.setItem('agent', dock), [dock]);
   const [busy, setBusy] = useState(false);
   const toggle = () => setDock((d) => (d === 'open' ? 'closed' : 'open'));
   useKey((e) => (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j', toggle);
@@ -87,13 +91,13 @@ function Shell() {
   useScrollMemory(main, page);
 
   return (
-    <div className="shell">
+    <div className={full && dock === 'open' ? 'shell beside' : 'shell'}>
       <TopBar screen={screen} id={id} />
       <main ref={main} className={screen === 'map' ? 'canvas-main' : undefined}>
         <div key={page} className="travel"><Suspense fallback={<div className="page" aria-busy="true" />}><Screen screen={screen} id={id} /></Suspense></div>
       </main>
       {dock !== 'never' && <Suspense><Dock open={dock === 'open'} place={{ screen, id }} onClose={() => setDock('closed')} onBusy={setBusy} /></Suspense>}
-      <button type="button" className="bot" aria-label={dock === 'open' ? 'Close Claude Code' : 'Open Claude Code'} aria-expanded={dock === 'open'} title="Claude Code (Ctrl+J)" onClick={toggle}><Robot busy={busy} /></button>
+      <button type="button" className="bot" aria-label={dock === 'open' ? 'Close agent' : 'Open agent'} aria-expanded={dock === 'open'} title="Agent (Ctrl+J)" onClick={toggle}><Robot busy={busy} /></button>
       <Toasts />
     </div>
   );

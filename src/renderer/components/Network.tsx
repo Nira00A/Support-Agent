@@ -77,7 +77,7 @@ export function Network() {
   return (
     <div className="stack">
       <div className="card filters"><div>
-        <Choice label="Lessons shown" value={scope} options={[{ value: 'path', label: 'My path' }, { value: 'all', label: 'All lessons' }]} onChange={setScope} />
+        <Choice label="Lessons shown" value={scope} options={[{ value: 'path', label: 'Current path' }, { value: 'all', label: 'All lessons' }]} onChange={setScope} />
         {scope === 'all' && <select aria-label="Phase" value={phase} onChange={(e) => setPhase(Number(e.target.value))}><option value={-1}>Every phase</option>{index.phases.map((p) => <option key={p.number} value={p.number}>{p.number}. {p.title}</option>)}</select>}
         <span className="muted">{plural(spots.size, 'lesson')}, {plural(links.length, 'link')}. Point at one to see what it needs.</span>
       </div></div>

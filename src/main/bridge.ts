@@ -8,13 +8,14 @@ import { listBackups } from './services/database.ts';
 import { checkEditor, detectEditors, openInEditor } from './services/exercises.ts';
 import type { AppUpdates } from './services/app-updates.ts';
 import type { Secrets } from './services/secrets.ts';
-import type { ClaudeCode } from './services/claude.ts';
+import { AGENTS } from '../shared/types.ts';
+import type { Agents } from './services/agents.ts';
 import { YOUTUBE_EMBED } from './protocol.ts';
 import type { Session } from './session.ts';
 
 const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
 
-export function registerBridge({ session, claude, secrets, updates }: { session: Session; claude: ClaudeCode; secrets: Secrets; updates: AppUpdates }, getWindow: () => BrowserWindow | null, isTrusted: (sender: WebContents, url: string) => boolean): void {
+export function registerBridge({ session, agents, secrets, updates }: { session: Session; agents: Agents; secrets: Secrets; updates: AppUpdates }, getWindow: () => BrowserWindow | null, isTrusted: (sender: WebContents, url: string) => boolean): void {
   const s = () => session.services;
   const online = () => session.online;
   const settings = () => s().settings.get();
@@ -82,6 +83,7 @@ export function registerBridge({ session, claude, secrets, updates }: { session:
     'settings.get': settings,
     'settings.update': (changes) => {
       if (changes.role && !session.content.index.roles.some((r) => r.id === changes.role)) throw new Error('Unknown role.');
+      if (changes.paths?.some((p) => !session.content.index.roles.some((r) => r.id === p))) throw new Error('Unknown path.');
       if (changes.editor) checkEditor(changes.editor);
       return s().settings.update(changes as Parameters<ReturnType<typeof s>['settings']['update']>[0]);
     },
@@ -265,15 +267,16 @@ export function registerBridge({ session, claude, secrets, updates }: { session:
     'news.search': (text) => s().news.search(text),
     'news.refresh': () => online().refresh('news'),
 
-    'claude.status': async () => ({
-      status: await claude.status(), usage: claude.usage,
-      callsToday: s().db.get<{ n: number }>('SELECT COUNT(*) AS n FROM claude_calls WHERE day = ?', s().today.today())!.n,
+    'agent.status': async (id) => ({
+      status: await agents.get(id).status(), usage: agents.get(id).usage,
+      callsToday: s().db.get<{ n: number }>('SELECT COUNT(*) AS n FROM claude_calls WHERE day = ? AND agent = ?', s().today.today(), id)!.n,
     }),
-    'claude.pick': async () => {
-      const file = await pick({ title: 'Choose the Claude Code program', properties: ['openFile'], ...(process.platform === 'win32' ? { filters: [{ name: 'Programs', extensions: ['exe'] }] } : {}) });
+    'agent.pick': async (id) => {
+      const file = await pick({ title: `Choose the ${AGENTS[id].program} program`, properties: ['openFile'], ...(process.platform === 'win32' ? { filters: [{ name: 'Programs', extensions: ['exe'] }] } : {}) });
       if (!file) return;
-      if (!/^claude(\.exe)?$/i.test(basename(file))) throw new Error('Choose the program called claude.exe.');
-      s().settings.update({ claudePath: file });
+      const program = { claude: 'claude', gpt: 'codex', gemini: 'agy' }[id];
+      if (basename(file).toLowerCase().replace(/\.exe$/, '') !== program) throw new Error(`Choose the program called ${program}.exe.`);
+      s().settings.update({ [`${id}Path`]: file });
     },
     'chat.list': () => online().assistant.chats(),
     'chat.messages': (id) => online().assistant.messages(id),
@@ -281,7 +284,7 @@ export function registerBridge({ session, claude, secrets, updates }: { session:
     'chat.send': (input) => online().assistant.send(input),
     'chat.stop': () => online().assistant.stop(),
     'problems.write': async (input) => {
-      if (writing) throw new Error('Claude is already writing problems.');
+      if (writing) throw new Error('Problems are already being written.');
       writing = new AbortController();
       try { return await online().assistant.writeProblems(input, AbortSignal.any([writing.signal, online().signal])); } finally { writing = null; }
     },

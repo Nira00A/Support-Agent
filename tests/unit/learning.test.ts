@@ -76,7 +76,9 @@ describe('completing a level', () => {
     s.settings.update({ foundations: ['phases/02-ml-fundamentals/10-bias-variance', RAG] });
     const stages = s.learning.map(s.settings.get());
     expect(stages[0]!.title).toBe('Foundations');
-    expect(stages[0]!.levels).toHaveLength(1); // RAG is already in the role's path
+    expect(stages[0]!.levels).toHaveLength(2);
+    // RAG is also further along the path, and comes only once.
+    expect(stages.flatMap((x) => x.levels).filter((l) => l.lesson.id === RAG)).toHaveLength(1);
     expect(stages[0]!.levels[0]!.status).toBe('current');
     s.learning.setKnown('phases/02-ml-fundamentals/10-bias-variance', true);
     const levels = s.learning.map(s.settings.get()).flatMap((x) => x.levels);

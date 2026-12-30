@@ -1,6 +1,6 @@
 import type { Day } from '../../shared/dates.ts';
 import { QUIZ_PASS, SECTION_QUESTIONS } from '../../shared/scoring.ts';
-import type { ClusterLevel, LessonProgress, MapStage, QuizResult, Rating, Settings, TopicStrength } from '../../shared/types.ts';
+import type { Cluster, ClusterLevel, LessonProgress, MapStage, QuizResult, Rating, Settings, TopicStrength } from '../../shared/types.ts';
 import type { PlacementQuestion, PlacementResult } from '../../shared/api.ts';
 import type { Activity, Clock } from './activity.ts';
 import { DEV_TOPIC, type ContentStore } from './content.ts';
@@ -107,24 +107,23 @@ export class Learning {
     return this.#reviews.due(day).filter((id) => this.#content.findQuestion(id));
   }
 
-  /** The role's path as a level map, led by any foundation lessons from the placement quiz. */
+  /** The path the owner follows, led by any foundation lessons from the placement quiz. */
   map(settings: Settings): MapStage[] {
-    const role = this.#content.role(settings.role);
-    const inRole = new Set(role.stages.flatMap((s) => s.lessons));
-    const foundations = settings.foundations.filter((id) => !inRole.has(id) && this.#content.findLesson(id));
-    const stages = [
-      ...(foundations.length ? [{ title: 'Foundations', outcome: 'Close the gaps from your placement quiz.', lessons: foundations }] : []),
-      ...role.stages,
-    ];
-    return this.#levels(stages);
+    const foundations = settings.foundations.filter((id) => this.#content.findLesson(id));
+    if (foundations.length === 0) return this.path(settings.role);
+    const first = { title: 'Foundations', outcome: 'Close the gaps from your placement quiz.', lessons: foundations };
+    const rest = this.#clusters(settings.role).map((c) => ({ ...c, lessons: c.lessons.filter((l) => !foundations.includes(l)) }));
+    return this.#levels([first, ...rest.filter((c) => c.lessons.length > 0)]);
   }
 
   /** The full path to a role, from scratch to advanced. */
-  path(role: string): MapStage[] {
+  path(role: string): MapStage[] { return this.#levels(this.#clusters(role)); }
+
+  #clusters(role: string): Cluster[] {
     const { clusters, paths } = this.#content.index;
     const path = paths.find((p) => p.role === role);
     if (!path) throw new Error('There is no path for that role.');
-    return this.#levels(path.clusters.map((id) => clusters.find((c) => c.id === id)!));
+    return path.clusters.map((id) => clusters.find((c) => c.id === id)!);
   }
 
   #levels(stages: readonly { title: string; outcome: string; level?: ClusterLevel; lessons: string[] }[]): MapStage[] {

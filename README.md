@@ -28,8 +28,8 @@ Put `[skip ci]` in the commit message to push without one.
 
 | Section | What it is for |
 |---|---|
-| Today | The day's plan, going through everything from maths to the last project or only along My path, with one daily question, deadlines and news |
-| Learn | The roadmap as levels with three stars each, a full path from scratch to advanced for all six roles with what connects them, YouTube courses you watch in the app, your starred hackathons, and notes |
+| Today | The day's plan along the path of the role you choose: the next lesson from its start, one from the core of the role, their questions, one daily question, deadlines and news |
+| Learn | The roadmap as levels with three stars each, My paths with every role you have chosen and its progress, a full path from scratch to advanced for all six roles with what connects them, YouTube courses you watch in the app, your starred hackathons, and notes |
 | My maps | Roadmaps you draw by dragging lessons, topics, links and notes |
 | Practice | 922 interview questions, spaced reviews, playlists, LeetCode lists, and 51 exercises that open in your editor |
 | Compete | AI hackathons with a filter for prize money, ideas that never repeat earlier ones and a canvas to draw your workflow, and a calendar with a bar for everything that runs over days |
@@ -45,22 +45,23 @@ Every lesson, question, video and article has a note. Notes are Markdown files w
 All of these are optional. Each one has a switch or a **Disconnect** button in
 **Settings > Connected apps**.
 
-**Claude Code** answers in the bottom right corner, writes the news summary and
-hackathon ideas, and writes new problems when you ask. It uses the Claude Code
-program on your PC and your own Claude plan, so there are no API credits to buy.
-Install it and sign in once in a terminal:
+**The agent** answers in the bottom right corner or, with **Full height**, down the
+right fifth of the window. It also writes the news summary, hackathon ideas and new
+problems. Choose who that is at the top of the chat. Each one uses a program on your
+PC and your own plan, so there are no API credits to buy:
 
-```
-irm https://claude.ai/install.ps1 | iex
-```
+| Agent | Program | Install in PowerShell | Then run |
+|---|---|---|---|
+| Claude | Claude Code | `irm https://claude.ai/install.ps1 \| iex` | `claude auth login` |
+| GPT | Codex CLI, with a ChatGPT plan | `irm https://chatgpt.com/codex/install.ps1 \| iex` | `codex login` |
+| Gemini | Antigravity CLI, with a Google account | `irm https://antigravity.google/cli/install.ps1 \| iex` | `agy` |
+| DeepSeek or any local model | Ollama | `winget install Ollama.Ollama` | `ollama pull deepseek-r1:8b` |
 
-```
-claude
-```
-
-Cobalt never sees your Claude password. It starts Claude without the rights to
-change files or run commands. What Claude reads, such as your progress and notes,
-goes to Anthropic under your account, and Settings can leave out notes and jobs.
+Cobalt never sees a password, and refuses a Claude or Codex sign-in that is charged
+per use. It gives no agent permission to change files or run commands. Claude can read a folder with
+your progress and notes. The others get only the parts that fit your question. What
+an agent reads goes to its company under your account, except with a model that runs
+on your PC, and Settings can leave out notes and jobs.
 
 **LeetCode** needs only your public username. Cobalt then ticks off problems you
 have solved. A session cookie is optional and gives your full history. It is

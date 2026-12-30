@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ChatMessage, ScreenPlace } from '../../shared/types.ts';
-import { ago, content, openLink, plural, toast, useAction, useCall } from '../lib.ts';
+import { AGENTS, type ChatMessage, type ScreenPlace } from '../../shared/types.ts';
+import { ago, content, plural, toast, useAction, useCall } from '../lib.ts';
+import { AgentSelect, Connect, ModelSelect, planLine, whoReads } from './Agents.tsx';
 import { Markdown } from './LazyMarkdown.tsx';
 import { Icon } from './marks.tsx';
 import { Empty, Inline } from './ui.tsx';
 
 const HIDDEN = '```cobalt-problems';
-const HELP = 'https://docs.claude.com/en/docs/claude-code/setup';
 const suggestions = ({ screen }: ScreenPlace): string[] => ({
   lesson: ['Explain this lesson simply', 'Quiz me on this lesson', 'Write 5 interview problems on this'],
   question: ['Give me a hint', 'Interview me on this question', 'Write 3 harder versions of this'],
@@ -16,7 +16,7 @@ const suggestions = ({ screen }: ScreenPlace): string[] => ({
   hackathons: ['Which one fits me best?', 'Plan my next hackathon'],
 }[screen] ?? ['What should I fix first?', 'Plan my week', 'Write 5 hard RAG debugging problems']);
 
-/** The chat with the owner's own Claude Code. It stays alive while closed, so a reply can finish. */
+/** The chat with the agent the owner chose, in the corner or down the whole right side. It stays alive while closed, so a reply can finish. */
 export function Dock({ open, place, onClose, onBusy }: { open: boolean; place: ScreenPlace; onClose: () => void; onBusy: (busy: boolean) => void }) {
   const [chat, setChat] = useState<string | null>(null);
   const [list, setList] = useState(false);
@@ -26,8 +26,9 @@ export function Dock({ open, place, onClose, onBusy }: { open: boolean; place: S
   const [doing, setDoing] = useState('');
   const [extra, setExtra] = useState<ChatMessage[]>([]);
   const [error, setError] = useState('');
-  const { data: status, refetch } = useCall('claude.status');
   const { data: settings } = useCall('settings.get');
+  const agent = settings?.agent ?? 'claude';
+  const { data: view, refetch } = useCall('agent.status', agent);
   const { data: saved } = useCall('chat.messages', chat ?? 'none');
   const { data: chats } = useCall('chat.list');
   const update = useAction('settings.update');
@@ -55,25 +56,30 @@ export function Dock({ open, place, onClose, onBusy }: { open: boolean; place: S
     pending.current = true;
     try {
       const reply = await send.mutateAsync({ ...(chat ? { chat } : {}), text: question, place });
-      setExtra([...messages, { role: 'you', text: question, added: [] }, reply.message]);
+      setExtra([...messages, { role: 'you', agent, text: question, added: [] }, reply.message]);
       setChat(reply.chat);
     } catch (e) { setError((e as Error).message); setText(question); }
     pending.current = false;
     setSent(null); setLive('');
+    void refetch();
   };
   const cut = live.indexOf(HIDDEN);
   const shown = cut < 0 ? live : live.slice(0, cut);
-  const state = status?.status;
+  const state = view?.status;
+  const { name, choice } = AGENTS[agent];
+  const full = settings?.agentFull ?? false;
   const ready = state?.state === 'ready';
   const start = () => { setChat(null); setExtra([]); setList(false); setError(''); box.current?.focus(); };
 
   return (
-    <section className={open ? 'dock open' : 'dock'} role="dialog" aria-label="Claude Code" aria-hidden={!open} inert={!open} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
+    <section className={`dock ${open ? 'open' : ''} ${full ? 'full' : ''}`} role="dialog" aria-label="Agent" aria-hidden={!open} inert={!open} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
       <header>
-        <div><b>Claude Code</b><small className="muted">{ready ? `Your ${state.plan || 'Claude'} plan${status!.usage ? `, ${Math.round(status!.usage.percent)}% of this session used` : ''}` : state ? 'Not connected' : 'Checking'}</small></div>
+        <div>{settings && <AgentSelect settings={settings} disabled={busy} />}</div>
+        <button type="button" className="icon-button" aria-label={full ? 'Small window' : 'Full height'} title={full ? 'Small window' : 'Full height, down the right side'} aria-pressed={full} disabled={!settings} onClick={() => update.mutate({ agentFull: !full })}><Icon name={full ? 'shrink' : 'side'} /></button>
         <button type="button" className="icon-button" aria-label="Earlier chats" aria-pressed={list} onClick={() => setList(!list)}><Icon name="chats" /></button>
         <button type="button" className="icon-button" aria-label="New chat" disabled={busy} onClick={start}><Icon name="plus" /></button>
         <button type="button" className="icon-button" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
+        <p className="dock-model"><small className="muted">{planLine(agent, view)}</small>{settings && <ModelSelect agent={agent} settings={settings} status={state} disabled={busy} />}</p>
       </header>
       {list ? (
         <div className="dock-log">
@@ -81,18 +87,18 @@ export function Dock({ open, place, onClose, onBusy }: { open: boolean; place: S
         </div>
       ) : (
         <div ref={log} className="dock-log" aria-live="polite">
-          {state && !ready && <Connect message={state.message} state={state.state} onRetry={() => void refetch()} />}
-          {ready && settings && !settings.claudeTold && (
-            <div className="notice"><p>Claude can read your progress, plan, applications, notes, calendar, news and the page you are on. Whatever it reads for an answer is sent to Anthropic, as in any Claude Code session. It cannot change your files or browse.</p><div className="actions"><button type="button" className="primary" onClick={() => update.mutate({ claudeTold: true })}>Got it</button><a href="#/settings/apps">Choose what it reads</a></div></div>
+          {state && state.state !== 'ready' && <Connect agent={agent} status={state} onRetry={() => void refetch()} />}
+          {ready && settings && !settings.agentsTold.includes(agent) && (
+            <div className="notice"><p>{agent === 'claude' ? 'Claude can read your progress, plan, applications, notes, calendar, news and the page you are on.' : `With each question, Cobalt gives ${agent === 'local' ? 'the model' : name} the parts that fit it: your progress, plan, applications, notes, calendar, news and the page you are on.`} {whoReads(agent, settings, state)} Cobalt gives it no permission to change files, run commands or browse.</p><div className="actions"><button type="button" className="primary" onClick={() => update.mutate({ agentsTold: [...settings.agentsTold, agent] })}>Got it</button><a href="#/settings/apps">Choose what it reads</a></div></div>
           )}
           {messages.length === 0 && !busy && ready && <><p className="muted">Ask about your progress, this page or how Cobalt works. You can also ask for new problems.</p><div className="chips">{suggestions(place).map((s) => <button key={s} type="button" className="chip" onClick={() => void ask(s)}>{s}</button>)}</div></>}
           {messages.map((m, i) => <Message key={i} message={m} />)}
-          {busy && <><div className="me">{sent}</div><div className="reply">{shown && <Markdown text={shown} />}<p className="working"><i /><i /><i />{cut >= 0 ? 'Writing problems' : doing || (shown ? '' : 'Reading')}</p></div></>}
+          {busy && <><div className="me">{sent}</div><div className="reply">{shown && <Markdown text={shown} />}<p className="working"><i /><i /><i />{cut >= 0 ? 'Writing problems' : doing || (shown ? '' : agent === 'claude' ? 'Reading' : 'Thinking')}</p></div></>}
           {error && <p className="notice error" role="alert">{error}</p>}
         </div>
       )}
       <form onSubmit={(e) => { e.preventDefault(); void ask(text); }}>
-        <textarea ref={box} rows={1} aria-label="Message Claude" value={text} disabled={!ready} placeholder={ready ? 'Ask about your progress or this page' : 'Connect Claude Code first'} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void ask(text); } }} />
+        <textarea ref={box} rows={1} aria-label="Message" value={text} disabled={!ready} placeholder={ready ? 'Ask about this page or your plan' : `Connect ${agent === 'local' ? 'a local model' : choice} first`} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void ask(text); } }} />
         {busy ? <button type="button" className="icon-button" aria-label="Stop" onClick={() => stop.mutate(undefined)}><Icon name="stop" /></button> : <button type="submit" className="icon-button" aria-label="Send" disabled={!ready || !text.trim()}><Icon name="send" /></button>}
       </form>
     </section>
@@ -101,7 +107,7 @@ export function Dock({ open, place, onClose, onBusy }: { open: boolean; place: S
 
 function Message({ message }: { message: ChatMessage }) {
   if (message.role === 'you') return <div className="me">{message.text}</div>;
-  return <div className="reply"><Markdown text={message.text} />{message.added.length > 0 && <Added ids={message.added} />}</div>;
+  return <div className="reply">{message.agent !== 'claude' && <small className="muted">{AGENTS[message.agent].name}</small>}<Markdown text={message.text} />{message.added.length > 0 && <Added ids={message.added} />}</div>;
 }
 
 /** The problems a reply added, which can be opened or taken out again. */
@@ -113,19 +119,6 @@ export function Added({ ids }: { ids: string[] }) {
     <div className="added">
       <b>{plural(left.length, 'new problem')} in Practice</b>
       <ul>{left.map((q) => <li key={q.id}><a href={`#/question/${q.id}`}><Inline text={q.title} /></a><button type="button" className="icon-button" aria-label={`Delete ${q.title}`} onClick={() => remove.mutate(q.id, { onSuccess: () => toast('Problem deleted') })}><Icon name="trash" size={14} /></button></li>)}</ul>
-    </div>
-  );
-}
-
-export function Connect({ message, state, onRetry }: { message: string; state: string; onRetry: () => void }) {
-  const pick = useAction('claude.pick', onRetry);
-  return (
-    <div className="notice">
-      <p><b>{message}</b></p>
-      {state === 'missing' && <p>Install Claude Code, then sign in with your Claude plan. In PowerShell:</p>}
-      {state === 'missing' && <pre>irm https://claude.ai/install.ps1 | iex</pre>}
-      {state !== 'error' && <p>{state === 'missing' ? 'Then run' : 'Open PowerShell and run'} <code>claude auth login</code> and choose your Claude subscription.</p>}
-      <div className="actions"><button type="button" className="primary" onClick={onRetry}>Check again</button><button type="button" onClick={() => openLink(HELP)}>Setup guide</button>{state === 'missing' && <button type="button" className="quiet" onClick={() => pick.mutate(undefined)}>Find it myself</button>}</div>
     </div>
   );
 }

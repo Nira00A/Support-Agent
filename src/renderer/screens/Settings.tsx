@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Input, MoveProgress } from '../../shared/api.ts';
-import type { MoveCheck, Settings, SourceState, SyncState } from '../../shared/types.ts';
-import { Connect } from '../components/Dock.tsx';
+import { AGENT_IDS, AGENTS, type AgentId, type MoveCheck, type Settings, type SourceState, type SyncState } from '../../shared/types.ts';
+import { Connect, ModelSelect, whoReads } from '../components/Agents.tsx';
 import { Choice, Confirm, Dialog, PageHead, Switch, Tabs } from '../components/ui.tsx';
 import { ago, call, openLink, plural, refresh, swap, toast, useAction, useCall } from '../lib.ts';
 import { Placement, PlanFields } from './Setup.tsx';
@@ -42,8 +42,7 @@ function General({ settings, changePlan, onQuiz }: { settings: Settings; changeP
         <h2>Plan</h2>
         <PlanFields value={settings} onChange={changePlan} />
         <Switch label="LeetCode in the daily plan" hint="Adds NeetCode 150 problems, and ones due to be solved again." on={settings.leetcodeInPlan} onChange={(leetcodeInPlan) => changePlan({ leetcodeInPlan })} />
-        <div className="fields"><div><span className="label">Today follows</span><Choice label="Today follows" value={settings.todayFollows} options={[{ value: 'curriculum', label: 'Everything, from maths to the end' }, { value: 'path', label: 'Only My path' }]} onChange={(todayFollows) => changePlan({ todayFollows })} /></div></div>
-        <p className="hint">Changing these rebuilds today's plan. Progress is kept.</p>
+        <p className="hint">Changing these rebuilds today's plan. A new role adds its path to <a href="#/roadmap">My paths</a>, and progress on every path is kept.</p>
         <div className="actions"><span>{settings.foundations.length ? `${plural(settings.foundations.length, 'foundation lesson')} on your path` : 'No foundation lessons on your path'}</span><button type="button" onClick={onQuiz}>Take the placement quiz</button></div>
       </section>
       <section>
@@ -55,7 +54,7 @@ function General({ settings, changePlan, onQuiz }: { settings: Settings; changeP
       <Updates settings={settings} />
       <section>
         <h2>About</h2>
-        <p>Cobalt {info?.version}. Everything you do is kept on this PC. News, hackathons, LeetCode, YouTube and Claude use the internet, and <a href="#/settings/apps">Connected apps</a> shows and switches off each one. Updates come from GitHub.</p>
+        <p>Cobalt {info?.version}. Everything you do is kept on this PC. News, hackathons, LeetCode, YouTube and most agents use the internet, and <a href="#/settings/apps">Connected apps</a> shows and switches off each one. Updates come from GitHub.</p>
         <p>Lessons, quizzes and most questions come from <button type="button" className="link" onClick={() => openLink(info!.source)}>AI Engineering from Scratch</button> by Rohit Ghumare, under the MIT licence. Curriculum version <code>{info?.commit.slice(0, 7)}</code>. LeetCode lists come from <button type="button" className="link" onClick={() => openLink('https://github.com/neetcode-gh/leetcode')}>NeetCode</button>, also MIT.</p>
       </section>
     </>
@@ -102,7 +101,7 @@ function Connections({ settings }: { settings: Settings }) {
   return (
     <>
       <p className="muted">What Cobalt talks to, what each one is for, and how to switch it off.</p>
-      <ClaudeCode settings={settings} />
+      <Agents settings={settings} />
       <Leet settings={settings} />
       <NewsSources settings={settings} />
       <HackathonSites settings={settings} />
@@ -113,19 +112,44 @@ function Connections({ settings }: { settings: Settings }) {
   );
 }
 
-function ClaudeCode({ settings }: { settings: Settings }) {
-  const { data, refetch, isFetching } = useCall('claude.status');
-  const update = useAction('settings.update', () => void refetch());
-  const pick = useAction('claude.pick', () => void refetch());
-  const status = data?.status;
+function Agents({ settings }: { settings: Settings }) {
+  const update = useAction('settings.update');
   return (
-    <App name="Claude Code" on={status?.state === 'ready'} state={!status ? 'Checking' : status.state === 'ready' ? 'Connected' : status.state === 'signed-out' ? 'Signed out' : 'Not connected'}>
-      {status?.state === 'ready' ? <p>Uses your Claude {status.plan} plan, so there are no API credits to buy. {plural(data!.callsToday, 'call')} from Cobalt today{data!.usage && `, and ${Math.round(data!.usage.percent)}% of your current limit is used`}.</p>
-        : status && <Connect message={status.message} state={status.state} onRetry={() => void refetch()} />}
-      <Switch label="Claude may read my notes" hint="Used when you chat in the dock." on={settings.claudeNotes} onChange={(claudeNotes) => update.mutate({ claudeNotes })} />
-      <Switch label="Claude may read my job applications" on={settings.claudeJobs} onChange={(claudeJobs) => update.mutate({ claudeJobs })} />
-      <p className="hint">Claude always sees your progress, plan and the page you have open. It cannot change files or run commands from here. What it reads goes to Anthropic under your own Claude account.</p>
-      <div className="actions"><button type="button" disabled={isFetching} onClick={() => void refetch()}>{isFetching ? 'Checking' : 'Check again'}</button><button type="button" onClick={() => pick.mutate(undefined)}>Choose claude.exe</button>{settings.claudePath && <button type="button" onClick={() => update.mutate({ claudePath: '' })}>Find it automatically</button>}</div>
+    <>
+      <section>
+        <h2>Agents</h2>
+        <p>The agent you choose answers in the chat and writes problems, ideas and summaries. Each one uses your own plan or your own PC, so there are no API credits to buy.</p>
+        <Switch label="Agents may read my notes" hint="Used when you chat." on={settings.claudeNotes} onChange={(claudeNotes) => update.mutate({ claudeNotes })} />
+        <Switch label="Agents may read my job applications" hint="Without contact details." on={settings.claudeJobs} onChange={(claudeJobs) => update.mutate({ claudeJobs })} />
+        <p className="hint">An agent always sees your progress, plan and the page you have open. Cobalt gives none of them permission to change files or run commands.</p>
+      </section>
+      {AGENT_IDS.map((id) => <AgentCard key={id} id={id} settings={settings} />)}
+    </>
+  );
+}
+
+const PROGRAMS = { claude: 'claude.exe', gpt: 'codex.exe', gemini: 'agy.exe' } as const;
+
+function AgentCard({ id, settings }: { id: AgentId; settings: Settings }) {
+  const { data, refetch, isFetching } = useCall('agent.status', id);
+  const update = useAction('settings.update', () => void refetch());
+  const pick = useAction('agent.pick', () => void refetch());
+  const status = data?.status;
+  const { choice, program } = AGENTS[id];
+  const used = settings.agent === id;
+  const path = id === 'local' ? '' : settings[`${id}Path`];
+  const how = { claude: `Uses your Claude ${status?.state === 'ready' ? status.plan : ''} plan through Claude Code.`, gpt: 'Uses your ChatGPT plan through Codex.', gemini: 'Uses your Google account through Antigravity CLI, which replaced Gemini CLI for personal accounts.', local: 'Runs DeepSeek or any other model you have in Ollama.' }[id];
+  return (
+    <App name={choice} on={status?.state === 'ready'} state={!status ? 'Checking' : status.state === 'ready' ? (used ? 'In use' : 'Connected') : status.state === 'signed-out' ? 'Signed out' : status.state === 'no-model' ? 'No model yet' : 'Not connected'}>
+      <p>{how} {whoReads(id, settings, status)}{status?.state === 'ready' && ` ${plural(data!.callsToday, 'call')} from Cobalt today${data!.usage ? `, and ${Math.round(data!.usage.percent)}% of your current limit is used` : ''}.`}</p>
+      {status && status.state !== 'ready' && <details open={used}><summary>How to connect {program}</summary><Connect agent={id} status={status} onRetry={() => void refetch()} /></details>}
+      <div className="actions">
+        {!used && <button type="button" className={status?.state === 'ready' ? 'primary' : undefined} onClick={() => update.mutate({ agent: id })}>Use {choice}</button>}
+        <ModelSelect agent={id} settings={settings} status={status} />
+        <button type="button" disabled={isFetching} onClick={() => void refetch()}>{isFetching ? 'Checking' : 'Check again'}</button>
+        {id !== 'local' && <button type="button" onClick={() => pick.mutate(id)}>Choose {PROGRAMS[id]}</button>}
+        {path && id !== 'local' && <button type="button" onClick={() => update.mutate({ [`${id}Path`]: '' })}>Find it automatically</button>}
+      </div>
     </App>
   );
 }
@@ -166,7 +190,7 @@ function NewsSources({ settings }: { settings: Settings }) {
   return (
     <App name="News" on={settings.newsOn} state={settings.newsOn ? 'On' : 'Off'}>
       <Switch label="Fetch news when I open Cobalt" hint="Once every 24 hours, straight from each site." on={settings.newsOn} onChange={(newsOn) => update.mutate({ newsOn })} />
-      <Switch label="Summaries by Claude" hint="Usually one call from your plan a day." on={settings.newsSummaries} onChange={(newsSummaries) => update.mutate({ newsSummaries })} />
+      <Switch label="Summaries by your agent" hint="Usually one call from your plan a day." on={settings.newsSummaries} onChange={(newsSummaries) => update.mutate({ newsSummaries })} />
       {state && <details><summary>{plural(state.sources.length, 'source')}{state.sources.some((s) => s.error) ? `, ${state.sources.filter((s) => s.error).length} not answering` : ''}</summary><Sources list={state.sources} /></details>}
     </App>
   );
@@ -182,7 +206,7 @@ function HackathonSites({ settings }: { settings: Settings }) {
   return (
     <App name="Hackathons and Kaggle" on={settings.hackathonsOn} state={settings.hackathonsOn ? 'On' : 'Off'}>
       <Switch label="Look for new hackathons" hint="Once every 24 hours." on={settings.hackathonsOn} onChange={(hackathonsOn) => update.mutate({ hackathonsOn })} />
-      <Switch label="Ideas by Claude" hint="Project ideas for new hackathons. Uses up to one call from your plan a day." on={settings.hackathonIdeas} onChange={(hackathonIdeas) => update.mutate({ hackathonIdeas })} />
+      <Switch label="Ideas by your agent" hint="Project ideas for new hackathons. Uses up to one call from your plan a day." on={settings.hackathonIdeas} onChange={(hackathonIdeas) => update.mutate({ hackathonIdeas })} />
       {state && <Sources list={state.sources} />}
       {kaggle?.connected ? <><Synced sync={kaggle.sync} /><div className="actions"><span>Kaggle marks the competitions you have entered.</span><button type="button" onClick={() => disconnect.mutate(undefined)}>Disconnect Kaggle</button></div></> : (
         <details><summary>Connect Kaggle</summary>

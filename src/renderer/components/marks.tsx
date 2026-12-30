@@ -48,6 +48,7 @@ const ICONS = {
   lab: 'M9 4h6M10 4v6l-5 9h14l-5-9V4', sum: 'M18 5H6l6 7-6 7h12', bulb: 'M9 17h6M10 20h4M8 14a6 6 0 1 1 8 0l-1 3H9z', network: 'M9 4h6v5H9zM3 15h6v5H3zM15 15h6v5h-6zM12 9v3M6 15v-3h12v3',
   bell: 'M6 9a6 6 0 1 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20 20l-4-4', theme: 'M20 14A8.5 8.5 0 0 1 10 4a8 8 0 1 0 10 10z',
   note: 'M5 4h10l4 4v12H5zM14 4v5h5M8 13h8M8 16h5', play: 'M8 5v14l11-7z', refresh: 'M20 5v5h-5M4 19v-5h5M19 10a7.5 7.5 0 0 0-13-3M5 14a7.5 7.5 0 0 0 13 3', send: 'M12 19V5M6 11l6-6 6 6', stop: 'M7 7h10v10H7z',
+  side: 'M4 5h16v14H4zM15 5v14', shrink: 'M4 5h16v14H4zM12 12h8v7h-8z',
   chats: 'M4 5h16v11H9l-5 4z', out: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6', trash: 'M5 7h14M10 4h4M7 7l1 13h8l1-13', clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 8v4l3 2',
 } as const;
 export type IconName = keyof typeof ICONS;

@@ -10,9 +10,14 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'dark',
   editor: '',
   claudePath: '',
+  gptPath: '',
+  geminiPath: '',
+  agent: 'claude',
+  agentModel: {},
+  agentFull: false,
   foundations: [],
   leetcodeInPlan: true,
-  todayFollows: 'curriculum',
+  paths: [],
   leetcodeUser: '',
   newsOn: true,
   newsSummaries: true,
@@ -21,7 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hackathonIdeas: true,
   claudeNotes: true,
   claudeJobs: true,
-  claudeTold: false,
+  agentsTold: [],
 };
 
 export class SettingsStore {
@@ -31,12 +36,18 @@ export class SettingsStore {
   get(): Settings {
     const saved = this.#db.all<{ key: string; value: string }>('SELECT key, value FROM settings');
     const known = saved.filter((row) => row.key in DEFAULT_SETTINGS).map((row) => [row.key, JSON.parse(row.value) as unknown]);
-    return { ...DEFAULT_SETTINGS, ...Object.fromEntries(known) };
+    const settings: Settings = { ...DEFAULT_SETTINGS, ...Object.fromEntries(known) };
+    // Before setup is finished nothing has been chosen yet, so the role shown then is not kept.
+    const paths = settings.onboarded ? settings.paths : [];
+    return { ...settings, paths: paths.includes(settings.role) ? paths : [...paths, settings.role] };
   }
 
   update(changes: Partial<Settings>): Settings {
     this.#db.tx(() => {
-      for (const [key, value] of Object.entries(changes)) {
+      const before = this.get();
+      // The path left behind stays in the list, so coming back to it is one step.
+      const all = changes.role && !changes.paths ? { ...changes, paths: [...new Set([...(before.onboarded ? before.paths : []), changes.role])] } : changes;
+      for (const [key, value] of Object.entries(all)) {
         if (value === undefined || !(key in DEFAULT_SETTINGS)) continue;
         this.#db.run('INSERT INTO settings VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', key, JSON.stringify(value));
       }

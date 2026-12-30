@@ -15,7 +15,7 @@ const DUST = 46;
 const spots = SHAPES.map((rows) => rows.flatMap((row, y) => [...row].flatMap((c, x) => (c === '.' ? [] : [{ x: x - row.length / 2, y: y - rows.length / 2, c }]))));
 const COUNT = Math.max(...spots.map((s) => s.length)) + DUST;
 
-/** Loose squares that gather into one shape after another while Claude works. */
+/** Loose squares that gather into one shape after another while the agent works. */
 export function Thinking({ since, known }: { since: number; known: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const theme = useTheme();
@@ -85,9 +85,9 @@ export function Thinking({ since, known }: { since: number; known: number }) {
   }, [theme]);
 
   return (
-    <div className="thinking" role="status" aria-label="Claude is working on new ideas">
+    <div className="thinking" role="status" aria-label="Working on new ideas">
       <canvas ref={canvas} style={{ height: HEIGHT }} aria-hidden="true" />
-      <p><strong>Claude is working on new ideas</strong><span className="count" aria-hidden="true">{Math.max(0, Math.round((now - since) / 1000))} s</span></p>
+      <p><strong>Working on new ideas</strong><span className="count" aria-hidden="true">{Math.max(0, Math.round((now - since) / 1000))} s</span></p>
       <p className="muted">{known ? `It has read your ${plural(known, 'earlier idea')} and must come back with something else.` : 'It is weighing up many directions and will keep the best three.'} You can leave this page and come back.</p>
     </div>
   );

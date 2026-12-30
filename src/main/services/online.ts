@@ -1,7 +1,8 @@
 import { addDays, localDay } from '../../shared/dates.ts';
 import type { AppEvent, LeetState, NewsState, SyncState } from '../../shared/types.ts';
 import { Assistant } from './assistant.ts';
-import { ClaudeError, type ClaudeCode } from './claude.ts';
+import type { Agents } from './agents.ts';
+import { AgentError } from './cli.ts';
 import type { Fetcher } from './fetcher.ts';
 import { HttpError } from './fetcher.ts';
 import type { Services } from './index.ts';
@@ -16,7 +17,7 @@ const SUMMARY_TRIES = 3;
 
 export type LeetSync = (args: { user: string; cookie: string | null; signal: AbortSignal }) => Promise<AcceptedSubmission[]>;
 export interface OnlineParts {
-  fetcher: Fetcher; claude: ClaudeCode; secrets: Secrets; leetSync: LeetSync; emit: (event: AppEvent) => void;
+  fetcher: Fetcher; agents: Agents; secrets: Secrets; leetSync: LeetSync; emit: (event: AppEvent) => void;
   newsSources?: readonly NewsSource[]; hackathonSources?: readonly HackathonSource[];
 }
 
@@ -32,12 +33,12 @@ export class Online {
   constructor(services: Services, parts: OnlineParts) {
     this.#s = services;
     this.#p = parts;
-    this.assistant = new Assistant(services, parts.claude, parts.emit);
+    this.assistant = new Assistant(services, parts.agents, parts.emit);
   }
 
   get signal(): AbortSignal { return this.#abort.signal; }
 
-  close(): void { this.assistant.stop(); this.#abort.abort(); this.#p.claude.stop(); }
+  close(): void { this.assistant.stop(); this.#abort.abort(); this.#p.agents.stop(); }
 
   /** Called when the app opens and whenever its window comes back to the front. Only what is due runs. */
   refresh(only?: 'news' | 'hackathons' | 'leetcode'): Promise<void> {
@@ -181,9 +182,9 @@ export class Online {
       if (fresh.length) jobs.push(['ideas', () => this.assistant.ideas(fresh, 1, this.signal, 1)]);
     }
     if (jobs.length === 0 || this.signal.aborted) return;
-    const status = await this.#p.claude.status();
+    const status = await this.#p.agents.current().status();
     if (this.signal.aborted) return;
-    for (const [source, job] of jobs) await this.#guard(source, async () => { if (status.state !== 'ready') throw new ClaudeError(status.message); await job(); });
+    for (const [source, job] of jobs) await this.#guard(source, async () => { if (status.state !== 'ready') throw new AgentError(status.message); await job(); });
   }
 
   // ---------- YouTube ----------

@@ -71,7 +71,7 @@ export function Lesson({ id }: { id: string }) {
         {tab === 'questions' && <div className="question-list"><p className="muted">Answer and rate any three to earn the star. Any rating counts, so be honest.</p>
           {data.questions.map((q) => <QuestionCard key={q} id={q} compact />)}
           {data.more.length > 0 && <details><summary>{plural(data.more.length, 'more question')} on this lesson</summary><div className="question-list">{data.more.map((q) => <QuestionCard key={q} id={q} compact />)}</div></details>}
-          <div className="card write-more"><p><b>Want more?</b> Claude can write new questions from this lesson's text.</p><button type="button" onClick={() => setWriting(true)}>Write more</button></div>
+          <div className="card write-more"><p><b>Want more?</b> Your agent can write new questions from this lesson's text.</p><button type="button" onClick={() => setWriting(true)}>Write more</button></div>
         </div>}
       </div>
         </div>

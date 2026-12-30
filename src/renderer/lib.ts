@@ -1,8 +1,8 @@
-import { QueryClient, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
+import { QueryClient, type Query, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { startOf } from '../shared/scoring.ts';
 import type { Bridge, Input, Method, Results } from '../shared/api.ts';
-import type { ContentIndex, LessonMeta, Level, QuestionMeta } from '../shared/types.ts';
+import type { AgentView, ContentIndex, LessonMeta, Level, QuestionMeta } from '../shared/types.ts';
 
 declare global { interface Window { cobalt: Bridge } }
 
@@ -21,15 +21,19 @@ export function useCall<M extends Method>(method: M, ...args: undefined extends 
   return useQuery({ queryKey: [method, args[0] ?? null], queryFn: async () => (await call(method, ...args)) ?? null, staleTime: fixed ? Infinity : 5_000 });
 }
 
-/** Everything is local and quick to read, so a change simply refreshes all but the curriculum. */
-export const refresh = () => queryClient.invalidateQueries({ predicate: (q) => !String(q.queryKey[0]).startsWith('content.') });
+/**
+ * Everything is local and quick to read, so a change simply refreshes all but the curriculum.
+ * Asking an agent starts its program, so one that is connected is left alone.
+ */
+const changes = (q: Query) => !String(q.queryKey[0]).startsWith('content.') && !(q.queryKey[0] === 'agent.status' && (q.state.data as AgentView | undefined)?.status.state === 'ready');
+export const refresh = () => queryClient.invalidateQueries({ predicate: changes });
 
 export function useAction<M extends Method>(method: M, onDone?: (result: Results[M]) => void) {
   const client = useQueryClient();
   return useMutation({
     mutationKey: [method],
     mutationFn: (input: Input<M>) => (call as (m: M, i: Input<M>) => Promise<Results[M]>)(method, input),
-    onSuccess: async (result) => { onDone?.(result); await client.invalidateQueries({ predicate: (q) => !String(q.queryKey[0]).startsWith('content.') }); },
+    onSuccess: async (result) => { onDone?.(result); await client.invalidateQueries({ predicate: changes }); },
     onError: (error) => toast(error.message, 'error'),
   });
 }
@@ -50,7 +54,7 @@ export function setIndex(index: ContentIndex) {
 export const content = () => lookup!;
 
 export const DIFFICULTY: Record<Level, 'easy' | 'medium' | 'hard'> = { 1: 'easy', 2: 'medium', 3: 'hard', 4: 'hard' };
-export const ORIGINS = { curriculum: 'From the curriculum', cobalt: 'Written for Cobalt', claude: 'Written by Claude' } as const;
+export const ORIGINS = { curriculum: 'From the curriculum', cobalt: 'Written for Cobalt', claude: 'Written by AI' } as const;
 export const LEVELS: Record<Level, string> = { 1: 'Easy', 2: 'Medium', 3: 'Hard', 4: 'Expert' };
 
 export function duration(minutes: number): string {

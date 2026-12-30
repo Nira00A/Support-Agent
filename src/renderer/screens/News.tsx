@@ -43,7 +43,7 @@ function EditionView({ day }: { day: string }) {
   return (
     <section>
       <h2>{formatDay(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h2>
-      {edition.summary ? <div className="card digest"><b>The day in short, by Claude</b><p>{edition.summary}</p></div> : settings.newsSummaries && day === localDay() && <p className="muted">Claude's summary arrives shortly after the stories, if Claude Code is connected.</p>}
+      {edition.summary ? <div className="card digest"><b>The day in short, by AI</b><p>{edition.summary}</p></div> : settings.newsSummaries && day === localDay() && <p className="muted">A summary arrives shortly after the stories, if your agent is connected.</p>}
       {edition.articles.map((a) => <Item key={a.id} a={a} />)}
       {edition.failed.length > 0 && <p className="hint">Did not answer that day: {edition.failed.join(', ')}.</p>}
     </section>
@@ -70,7 +70,7 @@ export function ArticleScreen({ id }: { id: string }) {
       <PageHead title={a.title} back={`news/${a.day}`} detail={`${a.source}, ${formatDay(a.day, { day: 'numeric', month: 'long', year: 'numeric' })}`}><StarButton kind="article" id={id} /><button type="button" className="primary" onClick={() => openLink(a.url)}><Icon name="out" />Read it</button></PageHead>
       <div className="with-note">
         <div className="stack">
-          {a.summary && <div className="card digest"><b>In short, by Claude</b><p>{a.summary}</p></div>}
+          {a.summary && <div className="card digest"><b>In short, by AI</b><p>{a.summary}</p></div>}
           {a.body || a.excerpt ? <div className="article-text">{(a.body || a.excerpt).split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}</div> : <Empty>The source gave no text for this one.</Empty>}
           {lessons.length > 0 && <section><h2>{plural(lessons.length, 'lesson')} it touches</h2><ul className="rows">{lessons.map((l) => <li key={l.id}><a href={`#/lesson/${l.id}`}><span>{l.title}</span></a></li>)}</ul></section>}
           <p className="hint">Star it or write a note to keep the full text. Otherwise only the summary stays after 30 days.</p>

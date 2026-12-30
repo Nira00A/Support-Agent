@@ -119,7 +119,8 @@ export interface TopicStrength { topic: string; title: string; attempts: number;
 // ---------- Plan ----------
 
 export type PlanItem =
-  | { kind: 'lesson'; id: string; title: string; minutes: number }
+  /** `core` marks a lesson at the heart of the chosen role. The others follow its path from the start. */
+  | { kind: 'lesson'; id: string; title: string; minutes: number; core?: boolean }
   | { kind: 'review'; id: string; title: string; minutes: number }
   | { kind: 'question'; id: string; title: string; minutes: number }
   | { kind: 'daily'; id: string; title: string; minutes: number }
@@ -146,8 +147,8 @@ export interface TodayView {
   forecast: Forecast;
   /** Points so far, as a level and the way to the next. */
   level: { level: number; into: number; size: number };
-  /** The whole curriculum in order, or null when the plan follows My path. */
-  place: { title: string; done: number; total: number }[] | null;
+  /** The path Today follows, group by group. */
+  place: { title: string; done: number; total: number }[];
   deadlines: { id: string; title: string; daysLeft: number }[];
   nextSteps: { id: number; company: string; text: string; day: Day; overdue: boolean }[];
 }
@@ -205,23 +206,31 @@ export interface Settings {
   minutesPerDay: number;
   theme: 'dark' | 'light';
   editor: string;
-  /** Where Claude Code is, when it is not in one of its usual places. */
+  /** Where each agent's program is, when it is not in one of its usual places. */
   claudePath: string;
+  gptPath: string;
+  geminiPath: string;
+  /** Who answers in the chat, and writes problems, ideas and summaries. */
+  agent: AgentId;
+  /** The model chosen for each agent. Without one, the agent decides. */
+  agentModel: Partial<Record<AgentId, string>>;
+  /** True when the chat fills the right side of the window from top to bottom. */
+  agentFull: boolean;
   foundations: string[];
   leetcodeInPlan: boolean;
-  /** Today goes through the whole curriculum from maths on, or only along My path. */
-  todayFollows: 'curriculum' | 'path';
+  /** The roles whose paths the owner has chosen. `role` is the one Today follows, and is always among them. */
+  paths: string[];
   leetcodeUser: string;
   newsOn: boolean;
   newsSummaries: boolean;
   updatesOn: boolean;
   hackathonsOn: boolean;
   hackathonIdeas: boolean;
-  /** What Claude may read in the dock, beyond progress and the plan. */
+  /** What the agent may read for the chat, beyond progress and the plan. */
   claudeNotes: boolean;
   claudeJobs: boolean;
-  /** True once the owner has been told where text read by Claude goes. */
-  claudeTold: boolean;
+  /** The agents of which the owner has been told where the text they read goes. */
+  agentsTold: AgentId[];
 }
 
 export interface Editor { name: string; path: string }
@@ -295,12 +304,24 @@ export interface Edition { day: Day; fetchedAt: string; summary: string; article
 export interface NewsState { days: { day: Day; count: number }[]; sync: SyncState; nextAt: string | null; running: boolean; sources: SourceState[] }
 export interface SourceState extends SyncState { id: string; name: string }
 
-// ---------- Claude ----------
+// ---------- Agents ----------
 
-export type ClaudeStatus =
-  | { state: 'ready'; plan: string; version: string; path: string }
-  | { state: 'missing' | 'signed-out' | 'error'; message: string };
-export interface ChatMessage { role: 'you' | 'claude'; text: string; added: string[] }
+export const AGENT_IDS = ['claude', 'gpt', 'gemini', 'local'] as const;
+export type AgentId = (typeof AGENT_IDS)[number];
+/** `program` is what runs on this PC, and `company` who receives what the agent reads. */
+export const AGENTS: Record<AgentId, { name: string; choice: string; program: string; company: string }> = {
+  claude: { name: 'Claude', choice: 'Claude', program: 'Claude Code', company: 'Anthropic' },
+  gpt: { name: 'GPT', choice: 'GPT', program: 'Codex CLI', company: 'OpenAI' },
+  gemini: { name: 'Gemini', choice: 'Gemini', program: 'Antigravity CLI', company: 'Google' },
+  local: { name: 'The local model', choice: 'DeepSeek and local', program: 'Ollama', company: 'Ollama' },
+};
+export interface AgentModel { id: string; name: string; /** Runs on somebody else's computers, though it is listed on this PC. */ cloud?: boolean }
+export type AgentStatus =
+  | { state: 'ready'; plan: string; version: string; models: AgentModel[] }
+  | { state: 'missing' | 'signed-out' | 'no-model' | 'error'; message: string };
+export interface AgentView { status: AgentStatus; callsToday: number; usage: { percent: number; resetsAt: string | null } | null }
+/** `claude` is the name every agent's replies were first stored under. */
+export interface ChatMessage { role: 'you' | 'claude'; agent: AgentId; text: string; added: string[] }
 export interface ChatSummary { id: string; title: string; updatedAt: string }
 /** The place on screen, so that "this lesson" means something. */
 export interface ScreenPlace { screen: string; id: string }

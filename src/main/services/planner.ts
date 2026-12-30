@@ -18,6 +18,8 @@ export interface PlanInput {
   minutesToday?: number;
   /** In path order, with the minutes still to do. */
   lessons: { id: string; title: string; minutes: number }[];
+  /** Which of the lessons are the core of the chosen role. They get half of the lesson time, so the role shows from the first day. */
+  core?: ReadonlySet<string>;
   /** Due today, oldest first. */
   reviews: { id: string; title: string; minutes: number }[];
   /** Not yet answered, most useful first. */
@@ -72,13 +74,21 @@ export function planDay(input: PlanInput): PlanItem[] {
 
   let forLessons = lessonBudget;
   const lessonItems: PlanItem[] = [];
-  for (const lesson of input.lessons) {
-    if (forLessons < Math.min(SMALLEST_LESSON_PART, lesson.minutes) || forLessons <= 0) break;
-    const minutes = Math.min(lesson.minutes, forLessons);
-    lessonItems.push({ kind: 'lesson', id: lesson.id, title: lesson.title, minutes });
-    forLessons -= minutes;
-    left -= minutes;
-  }
+  const core = input.lessons.filter((l) => input.core?.has(l.id));
+  let tracks = [core, input.lessons.filter((l) => !input.core?.has(l.id))].filter((t) => t.length > 0);
+  // A short day has room for only one of the two, so they take turns.
+  if (tracks.length === 2 && lessonBudget < 2 * SMALLEST_LESSON_PART) tracks = [tracks[daysBetween('2026-01-01', input.day) % 2 === 0 ? 0 : 1]!];
+  tracks.forEach((lessons, i) => {
+    let share = Math.round(forLessons / (tracks.length - i));
+    for (const lesson of lessons) {
+      if (share < Math.min(SMALLEST_LESSON_PART, lesson.minutes) || share <= 0) break;
+      const minutes = Math.min(lesson.minutes, share);
+      lessonItems.push({ kind: 'lesson', id: lesson.id, title: lesson.title, minutes, ...(lessons === core ? { core: true } : {}) });
+      share -= minutes;
+      forLessons -= minutes;
+      left -= minutes;
+    }
+  });
 
   // Lesson time that was not used moves to questions. Reviews come first in the list.
   const chosen: PlanItem[] = [];

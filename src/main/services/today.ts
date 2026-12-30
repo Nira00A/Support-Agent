@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { daysBetween, localDay, type Day } from '../../shared/dates.ts';
 import { levelOf } from '../../shared/scoring.ts';
-import type { LessonMeta, PlanItem, QuestionMeta, Settings, TodayView } from '../../shared/types.ts';
+import type { PlanItem, QuestionMeta, Settings, TodayView } from '../../shared/types.ts';
 import type { Activity, Clock } from './activity.ts';
 import type { Applications } from './applications.ts';
 import type { ContentStore } from './content.ts';
@@ -15,7 +15,7 @@ import type { SettingsStore } from './settings.ts';
 
 const FINISHING_MINUTES = 15;
 
-interface StoredPlan { items: PlanItem[]; ticked: string[]; follows?: Settings['todayFollows'] }
+interface StoredPlan { items: PlanItem[]; ticked: string[]; follows?: string }
 
 export class Today {
   readonly #db: Db;
@@ -63,23 +63,11 @@ export class Today {
               : did(['question-answered', 'daily-question'], item.id),
       })),
       forecast: outlook,
-      place: this.#place(settings),
+      place: this.#learning.map(settings).map((s) => ({ title: s.title, total: s.levels.length, done: s.levels.filter((l) => l.status === 'done' || l.status === 'known').length })),
       nextSteps: this.#applications.dueSteps(day),
       level: levelOf(this.#activity.total()),
       deadlines: this.#hackathons.deadlines(day),
     };
-  }
-
-  /** How far the whole curriculum has come, phase by phase. Null when the plan follows My path. */
-  #place(settings: Settings): TodayView['place'] {
-    if (settings.todayFollows === 'path') return null;
-    const lessons = this.#content.curriculum();
-    const open = new Set(this.#openCurriculum().map(({ lesson }) => lesson.id));
-    const { phases } = this.#content.index;
-    return [...new Set(lessons.map((l) => l.phase))].map((phase) => {
-      const own = lessons.filter((l) => l.phase === phase);
-      return { title: phases.find((p) => p.number === phase)!.title, total: own.length, done: own.filter((l) => !open.has(l.id)).length };
-    });
   }
 
   /** Marks a lesson's share as done for today, since long lessons span several days. */
@@ -126,11 +114,11 @@ export class Today {
     return join(this.#db.dir, 'daily', `${day}.md`);
   }
 
-  #plan(day: Day, { todayFollows: follows }: Settings, input: PlanInput): StoredPlan {
+  #plan(day: Day, { role: follows }: Settings, input: PlanInput): StoredPlan {
     const stored = this.#stored(day);
     if (stored) {
       if (stored.follows === follows) return stored;
-      // The owner chose another order, or an older version made this plan.
+      // The owner chose another path, or an older version made this plan.
       this.#save(day, { ...stored, follows });
       this.replan();
       return this.#stored(day)!;
@@ -150,37 +138,28 @@ export class Today {
   }
 
   #input(day: Day, settings: Settings): PlanInput {
-    const all = settings.todayFollows === 'curriculum';
-    const open = all ? this.#openCurriculum() : this.#learning.map(settings).flatMap((s) => s.levels).filter((l) => l.status === 'current' || l.status === 'open').map(({ lesson, stars }) => ({ lesson, read: stars.notes }));
+    const path = this.#learning.map(settings).flatMap((s) => s.levels);
+    const left = path.filter((l) => l.status === 'current' || l.status === 'open');
+    // Every path starts with the same groups, so the role's own core runs beside them from the first day.
+    const core = new Set(this.#content.role(settings.role).stages.flatMap((s) => s.lessons));
+    const open = [...[...core].flatMap((id) => left.find((l) => l.lesson.id === id) ?? []), ...left.filter((l) => !core.has(l.lesson.id))];
     const spent = this.#minutesSpent(day);
-    const lessons = open.map(({ lesson, read }) => ({
+    const lessons = open.map(({ lesson, stars }) => ({
       id: lesson.id, title: lesson.title,
-      minutes: read ? FINISHING_MINUTES : Math.max(FINISHING_MINUTES, lesson.minutes - (spent.get(lesson.id) ?? 0)),
+      minutes: stars.notes ? FINISHING_MINUTES : Math.max(FINISHING_MINUTES, lesson.minutes - (spent.get(lesson.id) ?? 0)),
     }));
     const brief = (id: string) => { const q = this.#content.question(id); return { id: q.id, title: q.title, minutes: q.minutes }; };
     const daily = this.#dailyQuestion(day);
     return {
-      day, interviewOn: settings.interviewOn, minutesPerDay: settings.minutesPerDay, inOrder: all, lessons,
+      day, interviewOn: settings.interviewOn, minutesPerDay: settings.minutesPerDay, inOrder: true, lessons, core,
       reviews: this.#learning.dueReviews(day).map(brief),
-      questions: all ? this.#openInOrder(settings) : this.#openQuestions(settings, open[0]?.lesson.id),
+      questions: this.#openQuestions(settings, path.map((l) => l.lesson.id), open.find((l) => core.has(l.lesson.id))?.lesson.id),
       leetcode: settings.leetcodeInPlan ? {
         due: this.#leetcode.due(day).map((id) => ({ id, title: this.#leetcode.title(id) })),
         open: this.#leetcode.next().map((p) => ({ id: p.slug, title: p.title, minutes: LEETCODE_MINUTES[p.difficulty], difficulty: p.difficulty })),
       } : undefined,
       daily: daily ? { id: daily.id, title: daily.title } : null,
     };
-  }
-
-  /** What is left of the whole curriculum. */
-  #openCurriculum(): { lesson: LessonMeta; read: boolean }[] {
-    const lessons = this.#content.curriculum();
-    const progress = this.#learning.allProgress(lessons.map((l) => l.id));
-    return lessons.map((lesson) => ({ lesson, ...progress.get(lesson.id)! })).filter((l) => !l.completed && !l.known);
-  }
-
-  #openInOrder(settings: Settings): QuestionMeta[] {
-    const rated = this.#learning.ratings();
-    return this.#content.questionsInOrder().filter((q) => !(q.id in rated) && !q.coding && q.level <= settings.maxLevel);
   }
 
   /** Minutes already given to each lesson on earlier days, counting only days it was ticked off. */
@@ -193,26 +172,13 @@ export class Today {
     return spent;
   }
 
-  /** The current lesson's questions, then the role's, easiest first and alternating between topics. */
-  #openQuestions(settings: Settings, currentLesson: string | undefined): QuestionMeta[] {
+  /** By turns, one for the role's current core lesson and one in the order of the path. */
+  #openQuestions(settings: Settings, path: readonly string[], coreLesson: string | undefined): QuestionMeta[] {
     const rated = this.#learning.ratings();
-    const open = this.#content.index.questions.filter((q) => q.topic !== 'scenarios' && q.kind !== 'daily' && !q.coding && !(q.id in rated) && q.level <= settings.maxLevel);
-    const first = currentLesson ? this.#content.sectionQuestions(currentLesson) : [];
-    const lead = first.map((id) => open.find((q) => q.id === id)).filter((q) => q !== undefined);
-    const topics = this.#content.role(settings.role).topics;
-    const seen = new Map<string, number>();
-    const rest = open
-      .filter((q) => q.roles.includes(settings.role) && !first.includes(q.id))
-      .sort((a, b) => a.level - b.level || topics.indexOf(a.topic) - topics.indexOf(b.topic))
-      .map((q) => {
-        const key = `${q.level}/${q.topic}`;
-        const turn = seen.get(key) ?? 0;
-        seen.set(key, turn + 1);
-        return { q, turn };
-      })
-      .sort((a, b) => a.q.level - b.q.level || a.turn - b.turn || topics.indexOf(a.q.topic) - topics.indexOf(b.q.topic))
-      .map(({ q }) => q);
-    return [...lead, ...rest];
+    const open = this.#content.questionsAlong(path, settings.role).filter((q) => !(q.id in rated) && !q.coding && q.level <= settings.maxLevel);
+    const byId = new Map(open.map((q) => [q.id, q]));
+    const core = (coreLesson ? this.#content.sectionQuestions(coreLesson) : []).map((id) => byId.get(id)).filter((q) => q !== undefined);
+    return [...new Set(open.flatMap((q, i) => (core[i] ? [core[i], q] : [q])))];
   }
 
   #dailyQuestion(day: Day): QuestionMeta | undefined {

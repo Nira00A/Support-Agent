@@ -1,14 +1,16 @@
 import { useMemo, useState } from 'react';
-import { CLUSTER_LEVELS, type Cluster, type ClusterLevel } from '../../shared/types.ts';
-import { call, content, duration, plural, refresh, swap, toast, useCall } from '../lib.ts';
+import { CLUSTER_LEVELS, type Cluster, type ClusterLevel, type Settings } from '../../shared/types.ts';
+import { content, duration, plural, swap, useCall } from '../lib.ts';
 import { Icon } from './marks.tsx';
+import { followPath } from './MyPaths.tsx';
 import { LevelMap } from './LevelMap.tsx';
 import { Meter } from './ui.tsx';
 
 const LINES = ['blue', 'cyan', 'green', 'gold', 'orange', 'violet'] as const;
 
 /** A full path for every role, how they connect, and what it takes to go from one to another. */
-export function RolePaths({ mine, chosen }: { mine: string; chosen: string | undefined }) {
+export function RolePaths({ settings, chosen }: { settings: Settings; chosen: string | undefined }) {
+  const mine = settings.role;
   const { index } = content();
   const role = index.roles.find((r) => r.id === chosen) ?? index.roles.find((r) => r.id === mine)!;
   const { data: stages, error } = useCall('progress.path', role.id);
@@ -31,15 +33,12 @@ export function RolePaths({ mine, chosen }: { mine: string; chosen: string | und
     const lessons = left(extra);
     return { role: r, extra, lessons, shared: 1 - extra.flatMap((c) => c.lessons).length / clusters.flatMap((c) => c.lessons).length };
   }).sort((a, b) => a.lessons.length - b.lessons.length);
-  const adopt = async () => {
-    try { await call('settings.update', { role: role.id }); await call('today.replan'); await refresh(); toast(`Your role is now ${role.title}`); } catch (e) { toast((e as Error).message, 'error'); }
-  };
 
   return (
     <div className="role-paths">
       <section className="card">
         <header className="section-head"><h2>How the paths connect</h2></header>
-        <p className="muted">Each line is a role and each stop a group of lessons. Where lines share a stop, you learn it once and it counts for both. Choose a line to see its path.</p>
+        <p className="muted">Each line is a role and each stop a group of lessons. Where lines share a stop, you learn it once and it counts for both. Open a line to see its path. The path you choose joins My paths, and Today follows it.</p>
         <Lines paths={paths} role={role.id} color={color} />
       </section>
       <section className="card">
@@ -49,7 +48,7 @@ export function RolePaths({ mine, chosen }: { mine: string; chosen: string | und
       <section>
         <header className="section-head path-head" style={{ '--line-color': color(role.id) } as React.CSSProperties}>
           <h2>{role.title}</h2><span className="muted">{plural(path.length, 'cluster')}, {all.length} lessons, {time(all)}. {all.length - left(path).length} done.</span>
-          {role.id === mine ? <span className="muted push">Your role in Settings</span> : <button type="button" className="push" onClick={() => void adopt()}>Make this my role</button>}
+          {role.id === mine ? <span className="good push">Today follows this path</span> : <button type="button" className="primary push" onClick={() => void followPath(role.id)}>{settings.paths.includes(role.id) ? 'Switch to this path' : 'Choose this path'}</button>}
         </header>
         <LevelMap key={role.id} stages={stages} />
       </section>

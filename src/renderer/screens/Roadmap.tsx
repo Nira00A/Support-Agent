@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { localDay } from '../../shared/dates.ts';
 import { ActivityGrid } from '../components/ActivityGrid.tsx';
 import { LevelMap } from '../components/LevelMap.tsx';
+import { MyPaths } from '../components/MyPaths.tsx';
 import { RolePaths } from '../components/RolePaths.tsx';
 import { Empty, PageHead, Stars, Tabs } from '../components/ui.tsx';
 import { content, duration, plural, swap, useCall } from '../lib.ts';
@@ -22,8 +23,8 @@ export function Roadmap({ view }: { view: string }) {
     <div className="page">
       <PageHead title="Roadmap" detail={`${role ?? ''}: ${done} of ${plural(levels.length, 'level')} complete`} />
       <ActivityGrid today={localDay()} />
-      <Tabs label="Roadmap view" value={tab} onChange={(t) => swap(t === 'path' ? 'roadmap' : `roadmap/${t}`)} tabs={[{ id: 'path', label: 'My path', icon: 'you' }, { id: 'roles', label: 'Paths to every role', icon: 'star' }, { id: 'all', label: `All ${content().lessons.size} lessons`, icon: 'all' }, { id: 'network', label: 'Prereq network', icon: 'network' }]} />
-      {tab === 'all' ? <AllLessons /> : tab === 'network' ? <Suspense><Network /></Suspense> : tab === 'roles' ? settings && <RolePaths mine={settings.role} chosen={chosen} /> : <LevelMap stages={stages} jump />}
+      <Tabs label="Roadmap view" value={tab} onChange={(t) => swap(t === 'path' ? 'roadmap' : `roadmap/${t}`)} tabs={[{ id: 'path', label: 'My paths', icon: 'you' }, { id: 'roles', label: 'Paths to every role', icon: 'star' }, { id: 'all', label: `All ${content().lessons.size} lessons`, icon: 'all' }, { id: 'network', label: 'Prereq network', icon: 'network' }]} />
+      {tab === 'all' ? <AllLessons /> : tab === 'network' ? <Suspense><Network /></Suspense> : tab === 'roles' ? settings && <RolePaths settings={settings} chosen={chosen} /> : settings && <><MyPaths settings={settings} /><LevelMap key={settings.role} stages={stages} jump /></>}
     </div>
   );
 }

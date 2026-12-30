@@ -44,14 +44,14 @@ export function QuestionCard({ id, onRated, compact = false }: { id: string; onR
   );
 }
 
-/** Problems Claude wrote to be solved in the editor. Its tests are code, so the owner reads them first. */
+/** Problems an agent wrote to be solved in the editor. Its tests are code, so the owner reads them first. */
 function Editor({ id }: { id: string }) {
   const { data: passed } = useCall('exercises.passed');
   const open = useAction('exercises.open', ({ editor, dir }) => toast(editor ? `Opened in ${editor}: ${dir}` : `No editor found, so the folder was opened: ${dir}`));
   return (
     <div className="editor-line">
       <div className="actions"><button type="button" onClick={() => open.mutate(id)}>Open in editor</button>{passed?.includes(id) && <span className="good">Solved</span>}</div>
-      <p className="hint">Write your code in <code>submission.py</code>. Read <code>tests.py</code>, which Claude wrote, then run <code>python check.py</code> in the same folder.</p>
+      <p className="hint">Write your code in <code>submission.py</code>. Read <code>tests.py</code>, which AI wrote, then run <code>python check.py</code> in the same folder.</p>
     </div>
   );
 }

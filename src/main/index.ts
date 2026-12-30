@@ -5,7 +5,8 @@ import { registerBridge } from './bridge.ts';
 import { offlineFetch } from './offline.ts';
 import { blockNetwork, fetchSession, isYouTubePage, registerScheme, serveFiles, YOUTUBE_EMBED } from './protocol.ts';
 import { AppUpdates } from './services/app-updates.ts';
-import { ClaudeCode } from './services/claude.ts';
+import { Agents } from './services/agents.ts';
+import { DEFAULT_SETTINGS } from './services/settings.ts';
 import { ContentStore } from './services/content.ts';
 import { Fetcher, mayFetch } from './services/fetcher.ts';
 import { DataLocation } from './services/location.ts';
@@ -111,20 +112,21 @@ else {
 
     const emit = (event: AppEvent) => { if (window && !window.isDestroyed()) window.webContents.send('event', event); };
     const secrets = new Secrets(join(app.getPath('userData'), 'secrets.json'), { available: () => safeStorage.isEncryptionAvailable(), encrypt: (t) => safeStorage.encryptString(t), decrypt: (b) => safeStorage.decryptString(b) });
-    // Tests replace the internet with saved replies, and Claude with a stand-in. The installed app always uses the real one.
+    // Tests replace the internet with saved replies, and the agents with stand-ins. The installed app always uses the real ones.
     const replies = app.isPackaged ? undefined : process.env['COBALT_REPLIES'];
-    const stand = app.isPackaged ? undefined : process.env['COBALT_CLAUDE'];
+    const stand = app.isPackaged ? {} : { claude: process.env['COBALT_CLAUDE'], gpt: process.env['COBALT_CODEX'], gemini: process.env['COBALT_AGY'], local: process.env['COBALT_OLLAMA'] };
     const web = fetchSession(mayFetch);
     const fetcher = new Fetcher(replies === undefined ? (url, init) => web.fetch(url, init) : offlineFetch(replies));
-    const claude = new ClaudeCode({
-      chosen: () => { try { return stand ?? session.services.settings.get().claudePath; } catch { return ''; } },
-      log: (kind, ok) => { try { const s = session.services; s.db.run('INSERT INTO claude_calls (day, kind, ok) VALUES (?, ?, ?)', s.today.today(), kind, ok ? 1 : 0); } catch { /* The folder closed while Claude was stopping. */ } },
+    const agents = new Agents({
+      settings: () => { try { return session.services.settings.get(); } catch { return DEFAULT_SETTINGS; } },
+      log: (agent, kind, ok) => { try { const s = session.services; s.db.run('INSERT INTO claude_calls (day, kind, ok, agent) VALUES (?, ?, ?, ?)', s.today.today(), kind, ok ? 1 : 0, agent); } catch { /* The folder closed while the agent was stopping. */ } },
+      stand,
     });
     const session = new Session({
       location: new DataLocation(join(app.getPath('userData'), 'location.json'), process.env['COBALT_DATA_DIR'] ?? join(app.getPath('home'), 'Cobalt')),
       content: new ContentStore(join(resources, 'content')),
       checkScript: join(resources, 'exercise-check.py'),
-      online: () => ({ fetcher, claude, secrets, emit, leetSync: async (args) => (await import('./leetcode-sync.ts')).leetSync(args, replies) }),
+      online: () => ({ fetcher, agents, secrets, emit, leetSync: async (args) => (await import('./leetcode-sync.ts')).leetSync(args, replies) }),
     });
     session.start();
     app.on('will-quit', () => session.close());
@@ -138,7 +140,7 @@ else {
       allowed: () => { try { return session.services.settings.get().updatesOn; } catch { return false; } },
       now: () => new Date(), emit: (state) => emit({ type: 'update', state }),
     });
-    registerBridge({ session, claude, secrets, updates }, () => window, (sender, url) => sender === window?.webContents && isAppUrl(url));
+    registerBridge({ session, agents, secrets, updates }, () => window, (sender, url) => sender === window?.webContents && isAppUrl(url));
     createWindow(session, updates);
   }).catch((error: unknown) => {
     log('start', error);
