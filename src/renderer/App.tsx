@@ -24,6 +24,7 @@ const LeetCode = load(async () => (await import('./screens/LeetCode.tsx')).LeetC
 const LeetProblem = load(async () => (await import('./screens/LeetCode.tsx')).LeetProblemScreen);
 const Hackathons = load(async () => (await import('./screens/Hackathons.tsx')).Hackathons);
 const Hackathon = load(async () => (await import('./screens/Hackathons.tsx')).HackathonScreen);
+const MyHackathons = load(async () => (await import('./screens/Hackathons.tsx')).MyHackathons);
 const Calendar = load(async () => (await import('./screens/Calendar.tsx')).Calendar);
 const News = load(async () => (await import('./screens/News.tsx')).News);
 const Article = load(async () => (await import('./screens/News.tsx')).ArticleScreen);
@@ -137,6 +138,7 @@ function Screen({ screen, id }: { screen: string; id: string }) {
     case 'question': return content().questions.has(id) ? <QuestionScreen id={id} /> : <Missing />;
     case 'exercise': return <Exercise id={id} />;
     case 'leetcode': return id ? <LeetProblem slug={id} /> : <LeetCode />;
+    case 'my-hackathons': return <MyHackathons />;
     case 'hackathons': return id ? <Hackathon id={id} /> : <Hackathons />;
     case 'calendar': return <Calendar />;
     case 'news': return <News day={id} />;

@@ -42,6 +42,7 @@ function General({ settings, changePlan, onQuiz }: { settings: Settings; changeP
         <h2>Plan</h2>
         <PlanFields value={settings} onChange={changePlan} />
         <Switch label="LeetCode in the daily plan" hint="Adds NeetCode 150 problems, and ones due to be solved again." on={settings.leetcodeInPlan} onChange={(leetcodeInPlan) => changePlan({ leetcodeInPlan })} />
+        <div className="fields"><div><span className="label">Today follows</span><Choice label="Today follows" value={settings.todayFollows} options={[{ value: 'curriculum', label: 'Everything, from maths to the end' }, { value: 'path', label: 'Only My path' }]} onChange={(todayFollows) => changePlan({ todayFollows })} /></div></div>
         <p className="hint">Changing these rebuilds today's plan. Progress is kept.</p>
         <div className="actions"><span>{settings.foundations.length ? `${plural(settings.foundations.length, 'foundation lesson')} on your path` : 'No foundation lessons on your path'}</span><button type="button" onClick={onQuiz}>Take the placement quiz</button></div>
       </section>

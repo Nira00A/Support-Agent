@@ -5,7 +5,7 @@ import {
   type ExerciseMeta, type ImportResult, type LessonMeta, type LessonProgress, type MapStage, type MoveCheck, type Platform, type Question, type QuizQuestion,
   type QuizResult, type Rating, type SearchHit, type Settings, type StorageState, type TodayView, type TopicStrength, PROBLEM_KINDS, ITEM_KINDS,
   type AppEvent, type Article, type CalendarItem, type ChatMessage, type ChatSummary, type ClaudeStatus, type Course, type Edition, type Focus, type Hackathon,
-  type LeetProblem, type LeetState, type NewsState, type Note, type NoteGraph, type NoteSaved, type NoteSummary, type OwnEvent, type Playlist, type SourceState, type SyncState, type UpdateState,
+  type LeetProblem, type LeetState, type NewsState, type Note, type NoteGraph, type NoteSaved, type NoteSummary, type OwnEvent, type Playlist, type SourceState, type SyncState, type UpdateState, type Workflow, CARD_COLORS,
 } from './types.ts';
 
 const none = z.undefined();
@@ -28,6 +28,7 @@ const itemKey = z.string().max(400).refine((k) => k === '' || ITEM_KINDS.some((k
 const videoId = z.string().regex(/^[\w-]{11}$/, 'That is not a YouTube video.');
 const title = (max = 200) => z.string().trim().min(1, 'Give it a name first.').max(max);
 const seconds = z.number().min(0).max(1_000_000);
+const starKind = z.enum(['question', 'article', 'lesson', 'hackathon']);
 const colour = z.enum(['blue', 'green', 'orange', 'red', 'violet', 'grey']);
 
 const customMap = z.object({
@@ -61,7 +62,7 @@ export const API = {
   'settings.get': none,
   'settings.update': z.object({
     onboarded: z.boolean(), role: id, maxLevel: level, interviewOn: day.nullable(), minutesPerDay: z.int().min(10).max(960), theme: z.enum(['dark', 'light']),
-    editor: text(1000), claudePath: z.literal(''), foundations: z.array(id).max(100), leetcodeInPlan: z.boolean(), newsOn: z.boolean(), newsSummaries: z.boolean(), updatesOn: z.boolean(),
+    editor: text(1000), claudePath: z.literal(''), foundations: z.array(id).max(100), leetcodeInPlan: z.boolean(), todayFollows: z.enum(['curriculum', 'path']), newsOn: z.boolean(), newsSummaries: z.boolean(), updatesOn: z.boolean(),
     hackathonsOn: z.boolean(), hackathonIdeas: z.boolean(), claudeNotes: z.boolean(), claudeJobs: z.boolean(), claudeTold: z.boolean(),
   }).partial(),
 
@@ -74,6 +75,7 @@ export const API = {
   'placement.grade': z.array(z.int().min(0).max(20).nullable()).max(100),
 
   'progress.map': none,
+  'progress.path': id,
   'progress.all': none,
   'progress.lesson': id,
   'progress.read': id,
@@ -128,8 +130,8 @@ export const API = {
   'notes.resolve': text(400),
   'notes.openFolder': none,
 
-  'stars.list': z.enum(['question', 'article', 'lesson']),
-  'stars.set': z.object({ kind: z.enum(['question', 'article', 'lesson']), ref: id, on: z.boolean() }),
+  'stars.list': starKind,
+  'stars.set': z.object({ kind: starKind, ref: id, on: z.boolean() }),
   'playlists.list': none,
   'playlists.save': z.object({ id: rowId.optional(), title: title(), questions: z.array(id).max(2000) }),
   'playlists.remove': rowId,
@@ -167,11 +169,16 @@ export const API = {
 
   'hackathons.list': none,
   'hackathons.state': none,
-  'hackathons.add': z.object({ title: title(300), url: z.union([z.literal(''), z.url({ protocol: /^https?$/ }).max(4000)]), startsOn: day.nullable(), endsOn: day, place: text(200) }),
+  'hackathons.add': z.object({ title: title(300), url: z.union([z.literal(''), z.url({ protocol: /^https?$/ }).max(4000)]), startsOn: day.nullable(), endsOn: day, place: text(200), prize: text(200) }),
   'hackathons.join': z.object({ id, on: z.boolean() }),
   'hackathons.steps': z.object({ id, steps: z.array(z.object({ id: rowId.optional(), text: title(300), done: z.boolean() })).max(50) }),
   'hackathons.tick': z.object({ id: rowId, done: z.boolean() }),
   'hackathons.ideas': id,
+  'hackathons.workflow': id,
+  'hackathons.saveWorkflow': z.object({
+    id, cards: z.array(z.object({ id: text(100), text: text(10_000), color: z.enum(CARD_COLORS), x: coordinate, y: coordinate, w: z.number().min(40).max(5000), h: z.number().min(30).max(5000) })).max(2000),
+    lines: z.array(z.object({ id: text(100), source: text(100), target: text(100), label: text(300) })).max(5000),
+  }),
   'hackathons.refresh': none,
   'kaggle.state': none,
   'kaggle.connect': z.string().trim().min(10, 'Paste the whole token.').max(4000),
@@ -231,6 +238,7 @@ export interface Results {
   'placement.grade': PlacementResult;
 
   'progress.map': MapStage[];
+  'progress.path': MapStage[];
   'progress.all': Record<string, LessonProgress>;
   'progress.lesson': LessonProgress;
   'progress.read': LessonProgress;
@@ -329,6 +337,8 @@ export interface Results {
   'hackathons.steps': void;
   'hackathons.tick': void;
   'hackathons.ideas': void;
+  'hackathons.workflow': Workflow;
+  'hackathons.saveWorkflow': void;
   'hackathons.refresh': void;
   'kaggle.state': { connected: boolean; sync: SyncState };
   'kaggle.connect': void;

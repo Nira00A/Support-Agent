@@ -1,4 +1,4 @@
-import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { QueryClient, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { startOf } from '../shared/scoring.ts';
 import type { Bridge, Input, Method, Results } from '../shared/api.ts';
@@ -27,10 +27,16 @@ export const refresh = () => queryClient.invalidateQueries({ predicate: (q) => !
 export function useAction<M extends Method>(method: M, onDone?: (result: Results[M]) => void) {
   const client = useQueryClient();
   return useMutation({
+    mutationKey: [method],
     mutationFn: (input: Input<M>) => (call as (m: M, i: Input<M>) => Promise<Results[M]>)(method, input),
     onSuccess: async (result) => { onDone?.(result); await client.invalidateQueries({ predicate: (q) => !String(q.queryKey[0]).startsWith('content.') }); },
     onError: (error) => toast(error.message, 'error'),
   });
+}
+
+/** What is still being worked on, also when the owner left the page that started it. */
+export function useRunning<M extends Method>(method: M): { input: Input<M>; since: number }[] {
+  return useMutationState({ filters: { mutationKey: [method], status: 'pending' }, select: (m) => ({ input: m.state.variables as Input<M>, since: m.state.submittedAt }) });
 }
 
 // ---------- Curriculum lookups ----------

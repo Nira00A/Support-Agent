@@ -14,7 +14,7 @@ it('opens a real release 1 folder with nothing lost', () => {
   cpSync(join(import.meta.dirname, '..', 'fixtures', 'release-1'), dir, { recursive: true });
   const now = () => new Date(`${DAY}T10:00:00`);
   const s = createServices({ db: Db.open(dir, now()), content: content(), checkScript, now });
-  expect(listBackups(dir)[0]).toContain('before-update-2');
+  expect(listBackups(dir)[0]).toContain('before-update-3');
   expect(s.settings.get()).toMatchObject({ onboarded: true, interviewOn: '2027-02-01', leetcodeInPlan: true });
   expect(s.learning.progress(RAG)).toMatchObject({ completed: true, bestQuiz: { score: 5, total: 5 } });
   expect(s.learning.map(s.settings.get()).flatMap((x) => x.levels).find((l) => l.lesson.id === RAG)!.stars).toEqual({ notes: true, quiz: true, questions: 3 });

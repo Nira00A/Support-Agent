@@ -28,11 +28,11 @@ Put `[skip ci]` in the commit message to push without one.
 
 | Section | What it is for |
 |---|---|
-| Today | The day's plan, one daily question, deadlines, news, and a year of activity on the right |
-| Learn | The roadmap as levels with three stars each, YouTube courses you watch in the app, and notes |
+| Today | The day's plan, going through everything from maths to the last project or only along My path, with one daily question, deadlines and news |
+| Learn | The roadmap as levels with three stars each, a full path from scratch to advanced for all six roles with what connects them, YouTube courses you watch in the app, your starred hackathons, and notes |
 | My maps | Roadmaps you draw by dragging lessons, topics, links and notes |
 | Practice | 922 interview questions, spaced reviews, playlists, LeetCode lists, and 51 exercises that open in your editor |
-| Compete | AI hackathons with deadlines and ideas, and a calendar with a bar for everything that runs over days |
+| Compete | AI hackathons with a filter for prize money, ideas that never repeat earlier ones and a canvas to draw your workflow, and a calendar with a bar for everything that runs over days |
 | News | AI news once every 24 hours with a dated summary, and a library of the past days |
 | Jobs | Every application, grouped by job site, with CSV import and export |
 | Settings | Role, dates, daily time, theme, editor, data folder and every connected app |

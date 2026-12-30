@@ -1,5 +1,5 @@
 import { formatDay } from '../../shared/dates.ts';
-import type { Forecast, PlanItem, TodayView } from '../../shared/types.ts';
+import type { Forecast, PlanItem, Settings, TodayView } from '../../shared/types.ts';
 import { DailyBanner } from '../components/DailyBanner.tsx';
 import { Icon } from '../components/marks.tsx';
 import { SideColumn } from '../components/SideColumn.tsx';
@@ -13,6 +13,7 @@ export function Today() {
   const { data, error } = useCall('today.get');
   const tick = useAction('today.tick');
   const replan = useAction('today.replan', () => toast('Plan rebuilt'));
+  const follow = useAction('settings.update', (s: Settings) => toast(s.todayFollows === 'path' ? 'Today now follows My path' : 'Today now goes through everything'));
   if (error) throw error;
   if (!data) return null;
   const items = data.items.filter((i) => i.kind !== 'daily');
@@ -30,7 +31,7 @@ export function Today() {
               <span className="muted">{left.length === 0 ? 'All done' : `${duration(left.reduce((n, i) => n + i.minutes, 0))} left`}</span>
               <button type="button" className="quiet" onClick={() => replan.mutate(undefined)}>Rebuild</button>
             </header>
-            {items.length === 0 && <Empty>Nothing is planned. Everything on your path is finished.</Empty>}
+            {items.length === 0 && <Empty>Nothing is planned. Everything is finished.</Empty>}
             <ul className="plan">
               {items.map((item) => (
                 <li key={item.kind + item.id} className={item.done ? 'done' : undefined}>
@@ -40,7 +41,9 @@ export function Today() {
                 </li>
               ))}
             </ul>
-            <Outlook forecast={data.forecast} daysLeft={data.daysLeft} />
+            {data.place && <Journey place={data.place} />}
+            <Outlook forecast={data.forecast} daysLeft={data.daysLeft} whole={data.place !== null} />
+            <p className="hint">{data.place ? 'Every lesson and question in order, from maths to the last project.' : 'Only what My path needs.'} <button type="button" className="link" onClick={() => follow.mutate({ todayFollows: data.place ? 'path' : 'curriculum' })}>{data.place ? 'Follow My path instead' : 'Go through everything instead'}</button></p>
           </section>
           <div className="pair"><Deadline /><NewsCard /></div>
           {data.nextSteps.length > 0 && (
@@ -52,6 +55,20 @@ export function Today() {
         </div>
         <SideColumn />
       </div>
+    </div>
+  );
+}
+
+/** The whole curriculum as one line, a piece for each phase, as wide as the phase is long. */
+function Journey({ place }: { place: NonNullable<TodayView['place']> }) {
+  const at = place.findIndex((p) => p.done < p.total);
+  const done = place.reduce((n, p) => n + p.done, 0);
+  const here = place[at];
+  return (
+    <div className="journey">
+      <p><span>{here ? <><b>{here.title}</b> <span className="muted">{here.done} of {here.total} lessons</span></> : <b>Every phase is finished</b>}</span><span className="muted">{done} of {place.reduce((n, p) => n + p.total, 0)} in all</span></p>
+      <div aria-hidden="true">{place.map((p, i) => <i key={p.title} title={`${p.title}: ${p.done} of ${p.total}`} className={i === at ? 'here' : undefined} style={{ flexGrow: p.total }}><b style={{ transform: `scaleX(${p.done / p.total})` }} /></i>)}</div>
+      {here && place[at + 1] && <p className="hint">Then {place.slice(at + 1, at + 4).map((p) => p.title).join(', ')}{at + 4 < place.length ? ` and on to ${place.at(-1)!.title}` : ''}.</p>}
     </div>
   );
 }
@@ -81,12 +98,13 @@ function NewsCard() {
   );
 }
 
-function Outlook({ forecast: f, daysLeft }: { forecast: Forecast; daysLeft: number | null }) {
+function Outlook({ forecast: f, daysLeft, whole }: { forecast: Forecast; daysLeft: number | null; whole: boolean }) {
   if (f.remainingMinutes === 0) return null;
   const finish = formatDay(f.finishDay, { day: 'numeric', month: 'long', year: 'numeric' });
   if (daysLeft === null) return <p className="hint">{duration(f.remainingMinutes)} of work remains. At this pace you finish on {finish}.</p>;
   if (daysLeft < 0) return <p className="hint">Your interview date has passed. <a href="#/settings">Set the next one</a>, or carry on: {duration(f.remainingMinutes)} remains.</p>;
   if (f.overMinutes === 0) return <p className="hint">On track. {duration(f.remainingMinutes)} remains, and you finish on {finish}.</p>;
+  if (whole) return <p className="notice">Everything from start to end needs {duration(f.overMinutes)} more than you have before your interview. My path covers what the interview asks first.</p>;
   const dropped = [...f.dropped.map((d) => `${d.count} ${LEVELS[d.level].toLowerCase()} questions`), ...(f.droppedLeetcode ? [plural(f.droppedLeetcode, 'LeetCode problem')] : [])].join(' and ');
   return (
     <p className="notice">

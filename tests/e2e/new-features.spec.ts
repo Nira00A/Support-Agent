@@ -49,6 +49,151 @@ test('hackathons: join one, tick a step, get ideas, and see it on the calendar',
   await expect(bar.locator('i')).toHaveAttribute('style', /scaleX\(0\.2\)/);
 });
 
+test('hackathons: filter by prize money, star, and find the starred ones again', async ({ cobalt }) => {
+  const { page } = await cobalt.start();
+  await go(page, '#/hackathons');
+  const cards = page.getByRole('article');
+  await expect(cards.filter({ hasText: 'Sample Agents Challenge' })).toBeVisible();
+  const total = await cards.count();
+  const prize = page.getByRole('combobox', { name: 'Prize money' });
+  await prize.selectOption('paid');
+  const paid = await cards.count();
+  for (const text of await cards.allInnerTexts()) expect(text).toMatch(/Prize: .*[1-9]/);
+  await prize.selectOption('unpaid');
+  expect(paid).toBeGreaterThan(0);
+  expect(await cards.count()).toBe(total - paid);
+  await prize.selectOption('');
+
+  await cards.filter({ hasText: 'Sample Voice Hack' }).getByRole('button', { name: 'Star' }).click();
+  await expect(page.getByRole('complementary', { name: 'Your progress and activity' }).getByRole('link', { name: 'Sample Voice Hack' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Sections' }).getByText('Learn', { exact: true }).hover();
+  await page.getByRole('link', { name: 'My hackathons' }).first().click();
+  await expect(page.getByRole('heading', { name: 'My hackathons', level: 1 })).toBeVisible();
+  await expect(cards).toHaveCount(1);
+  await cards.getByRole('link', { name: 'Sample Voice Hack' }).click();
+  await page.getByRole('button', { name: 'Starred' }).click();
+  await go(page, '#/my-hackathons');
+  await expect(page.getByText('Nothing is starred yet')).toBeVisible();
+});
+
+test('hackathons: ideas are new each time, and Claude is seen working', async ({ cobalt }) => {
+  cobalt.env['FAKE_WAIT'] = '1500';
+  const { page } = await cobalt.start();
+  await go(page, '#/hackathons');
+  await page.getByRole('article').filter({ hasText: 'Sample Agents Challenge' }).getByRole('heading').getByRole('link').click();
+  await expect(page.getByRole('heading', { name: 'Ship log' })).toBeVisible();
+  await page.getByRole('button', { name: 'Three more ideas' }).click();
+  const working = page.getByRole('status', { name: 'Claude is working on new ideas' });
+  await expect(working).toContainText('your 1 earlier idea');
+  // Leaving and coming back does not lose sight of it.
+  await go(page, '#/today');
+  await go(page, '#/hackathons/devpost/1');
+  await expect(working).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Orchard Frost Watch' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Braille Menu Maker' })).toBeVisible();
+  await expect(working).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Ship log' })).toHaveCount(1);
+});
+
+test('hackathons: draw a workflow with cards and lines, and find it again', async ({ cobalt }) => {
+  const { page } = await cobalt.start();
+  const flow = page.getByRole('region', { name: 'Workflow' });
+  const cards = flow.locator('.flow-card');
+  await go(page, '#/hackathons');
+  await page.getByRole('article').filter({ hasText: 'Sample Agents Challenge' }).getByRole('heading').getByRole('link').click();
+  await flow.scrollIntoViewIfNeeded();
+  const pane = flow.locator('.react-flow__pane');
+  await pane.dblclick({ position: { x: 200, y: 200 } });
+  await page.keyboard.type('Collect the data');
+  await page.keyboard.press('Escape');
+  // The canvas stays where it was while a card is added and written on.
+  const spot = (await cards.first().boundingBox())!;
+  const canvas = (await pane.boundingBox())!;
+  expect(Math.abs(spot.x + spot.width / 2 - canvas.x - 200)).toBeLessThan(3);
+  await expect(cards).toHaveText(['Collect the data']);
+
+  // A line pulled into empty space makes the next card.
+  const from = (await cards.first().locator('[data-handleid="right"]').boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 200, from.y + 60, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.type('Train');
+  await page.keyboard.press('Escape');
+  await expect(cards).toHaveText(['Collect the data', 'Train']);
+  await expect(flow.locator('.react-flow__edge')).toHaveCount(1);
+
+  // The button can be dragged in, and two cards joined by hand.
+  await flow.getByRole('button', { name: 'Add a card' }).dragTo(pane, { targetPosition: { x: 330, y: 480 } });
+  await page.keyboard.type('Show it');
+  await page.keyboard.press('Escape');
+  const [a, b] = [(await cards.nth(1).locator('[data-handleid="bottom"]').boundingBox())!, (await cards.nth(2).locator('[data-handleid="top"]').boundingBox())!];
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(flow.locator('.react-flow__edge')).toHaveCount(2);
+
+  // Moving, deleting, taking the deletion back, and an idea as a card.
+  const before = (await cards.first().boundingBox())!;
+  await page.mouse.move(before.x + 60, before.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(before.x + 60, before.y + 110, { steps: 6 });
+  await page.mouse.up();
+  expect((await cards.first().boundingBox())!.y).toBeGreaterThan(before.y + 50);
+  await page.keyboard.press('Delete');
+  await expect(cards).toHaveCount(2);
+  await expect(flow.locator('.react-flow__edge')).toHaveCount(1);
+  await flow.getByRole('button', { name: 'Undo delete' }).click();
+  await expect(cards).toHaveCount(3);
+  await expect(flow.locator('.react-flow__edge')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Add to workflow' }).click();
+  await expect(cards.filter({ hasText: 'Ship log' })).toHaveCount(1);
+  await expect(flow.getByRole('status')).toHaveText('Saved');
+
+  await go(page, '#/today');
+  await go(page, '#/hackathons/devpost/1');
+  await expect(cards).toHaveCount(4);
+  await flow.getByRole('button', { name: 'Full view' }).click();
+  await expect(flow).toHaveClass(/full/);
+  await page.keyboard.press('Escape');
+  await expect(flow).not.toHaveClass(/full/);
+});
+
+test('today starts with maths and can follow My path instead', async ({ cobalt }) => {
+  const { page } = await cobalt.start();
+  const plan = page.locator('.plan li');
+  await expect(plan.first()).toContainText('Linear Algebra Intuition');
+  await expect(plan.filter({ hasText: 'Question' }).first()).toBeVisible();
+  await expect(page.locator('.journey')).toContainText('0 of 22 lessons');
+  await page.getByRole('button', { name: 'Follow My path instead' }).click();
+  await expect(plan.first()).not.toContainText('Linear Algebra Intuition');
+  await go(page, '#/settings');
+  await page.getByRole('radio', { name: 'Everything, from maths to the end' }).click();
+  await go(page, '#/today');
+  await expect(plan.first()).toContainText('Linear Algebra Intuition');
+});
+
+test('roadmap: every role has a path, and they show how to get from one to another', async ({ cobalt }) => {
+  const { page } = await cobalt.start();
+  await go(page, '#/roadmap');
+  await page.getByRole('tab', { name: 'Paths to every role' }).click();
+  const lines = page.getByRole('group', { name: 'Paths to every role' }).getByRole('link');
+  await expect(lines).toHaveCount(6);
+  const agentic = page.getByRole('button', { name: /Agentic AI engineer/ });
+  await expect(agentic).toContainText(/Learn \d+ more clusters: \d+ lessons/);
+  await agentic.click();
+  await expect(page.locator('.bridge').getByText('Run agents in production')).toBeVisible();
+  await page.getByRole('button', { name: 'See the Agentic AI engineer path' }).click();
+  await expect(page.getByRole('heading', { name: 'Agentic AI engineer', level: 2, exact: true })).toBeVisible();
+  await expect(page.locator('.stage').first()).toContainText('From scratch');
+  await expect(page.locator('.stage').last()).toContainText('Advanced');
+  await page.getByRole('button', { name: 'Make this my role' }).click();
+  await expect(page.getByText('Your role in Settings')).toBeVisible();
+  await page.locator('.level .key').first().click();
+  await expect(page.getByRole('button', { name: 'Back' })).toBeVisible();
+});
+
 test('calendar: add an event, drag it to another day, change it, delete it', async ({ cobalt }) => {
   const { page } = await cobalt.start();
   await go(page, '#/calendar');

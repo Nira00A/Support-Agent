@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS: Settings = {
   claudePath: '',
   foundations: [],
   leetcodeInPlan: true,
+  todayFollows: 'curriculum',
   leetcodeUser: '',
   newsOn: true,
   newsSummaries: true,

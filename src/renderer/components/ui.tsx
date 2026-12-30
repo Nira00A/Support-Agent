@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import type { Input } from '../../shared/api.ts';
 import type { Level } from '../../shared/types.ts';
 import { DIFFICULTY, dismiss, goBack, useAction, useCall, useToasts } from '../lib.ts';
 import { Icon, type IconName } from './marks.tsx';
@@ -118,7 +119,7 @@ export const Meter = ({ value, color, label }: { value: number; color?: string; 
   <span className="meter" role="progressbar" aria-label={label ?? 'Progress'} aria-valuenow={Math.round(value * 100)} aria-valuemin={0} aria-valuemax={100}><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, value))})`, ...(color ? { background: `var(--${color})` } : {}) }} /></span>
 );
 
-export function StarButton({ kind, id, quiet = false }: { kind: 'question' | 'article' | 'lesson'; id: string; quiet?: boolean }) {
+export function StarButton({ kind, id, quiet = false }: { kind: Input<'stars.list'>; id: string; quiet?: boolean }) {
   const { data } = useCall('stars.list', kind);
   const set = useAction('stars.set');
   const on = data?.includes(id) ?? false;

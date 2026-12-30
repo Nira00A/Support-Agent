@@ -118,6 +118,9 @@ const MIGRATIONS = [
   CREATE TABLE claude_calls (id INTEGER PRIMARY KEY, day TEXT NOT NULL, kind TEXT NOT NULL, ok INTEGER NOT NULL) STRICT;
   CREATE INDEX claude_calls_day ON claude_calls (day);
   `,
+  `
+  CREATE TABLE hackathon_workflows (hackathon_id TEXT PRIMARY KEY, cards TEXT NOT NULL, lines TEXT NOT NULL) STRICT;
+  `,
 ];
 
 export class DamagedDatabaseError extends Error {}

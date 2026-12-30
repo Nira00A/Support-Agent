@@ -5,6 +5,7 @@ import type {
 } from '../../shared/types.ts';
 
 export const DEV_TOPIC = 'software-development';
+const PROJECT_PHASE = 19;
 
 /** The bundled curriculum, with the owner's extra questions laid over it. */
 export class ContentStore {
@@ -20,6 +21,7 @@ export class ContentStore {
   #lessonsByQuestion = new Map<string, string[]>();
   readonly #lessons: Map<string, LessonMeta>;
   #questions = new Map<string, QuestionMeta>();
+  #inOrder: QuestionMeta[] | undefined;
   readonly #topics: Map<string, Topic>;
 
   constructor(dir: string) {
@@ -44,6 +46,7 @@ export class ContentStore {
     const metas = extra.map(({ id, origin, title, topic, kind, level, minutes, roles, tags, lessons, coding }): QuestionMeta => ({ id, origin, title, topic, kind, level, minutes, roles, tags, lessons, ...(coding ? { coding } : {}) }));
     this.#index = { ...this.#bundled, questions: [...this.#bundled.questions, ...metas] };
     this.#questions = new Map(this.#index.questions.map((q) => [q.id, q]));
+    this.#inOrder = undefined;
     const linked = new Map<string, string[]>();
     for (const q of this.#index.questions) if (q.topic !== 'scenarios' || q.origin === 'claude') for (const l of q.lessons) linked.set(l, [...(linked.get(l) ?? []), q.id]);
     this.#pools = new Map(this.#index.lessons.map((l) => [l.id, [...new Set([...this.sectionQuestions(l.id), ...(linked.get(l.id) ?? []), ...(this.#index.earlier[l.id] ?? [])])]]));
@@ -79,6 +82,32 @@ export class ContentStore {
   }
 
   dailyQuestions(): QuestionMeta[] { return this.index.questions.filter((q) => q.kind === 'daily'); }
+
+  /** Every lesson from the beginning to the end. Maths comes first, then the setup of the tools. */
+  curriculum(): LessonMeta[] {
+    const rank = (phase: number) => (phase === 0 ? 1.5 : phase);
+    return [...this.index.lessons].sort((a, b) => rank(a.phase) - rank(b.phase));
+  }
+
+  /** Every question in the order of the curriculum: each comes once the lessons it builds on have passed. Incidents, which mix everything, come last. */
+  questionsInOrder(): QuestionMeta[] {
+    if (this.#inOrder) return this.#inOrder;
+    const lessons = this.curriculum();
+    const place = new Map(lessons.map((l, i) => [l.id, i]));
+    const project = lessons.findIndex((l) => l.phase === PROJECT_PHASE);
+    const topicEnd = new Map<string, number>();
+    lessons.forEach((l, i) => { if (i < project) topicEnd.set(l.topic, i); });
+    const at = (q: QuestionMeta) => {
+      if (q.topic === 'scenarios') return Infinity;
+      const all = q.lessons.map((l) => place.get(l)).filter((n) => n !== undefined);
+      // Many questions also name a capstone project. They belong to the lesson that teaches the subject.
+      const taught = all.filter((n) => n < project);
+      return taught.length ? Math.max(...taught) : all.length ? Math.max(...all) : topicEnd.get(q.topic) ?? lessons.length;
+    };
+    this.#inOrder = this.index.questions.filter((q) => q.kind !== 'daily').map((q, i) => ({ q, i, at: at(q) }))
+      .sort((a, b) => (a.at === b.at ? 0 : a.at - b.at) || a.q.level - b.q.level || a.i - b.i).map(({ q }) => q);
+    return this.#inOrder;
+  }
 
   role(id: string): Role { return this.index.roles.find((r) => r.id === id) ?? this.index.roles[0]!; }
 

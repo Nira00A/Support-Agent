@@ -12,6 +12,8 @@ export interface PlanInput {
   day: Day;
   interviewOn: Day | null;
   minutesPerDay: number;
+  /** Questions come strictly one after the other, and none is left out to save time. */
+  inOrder?: boolean;
   /** What is left of today, when part of it is already done. */
   minutesToday?: number;
   /** In path order, with the minutes still to do. */
@@ -38,7 +40,7 @@ export function forecast(input: PlanInput): Forecast & { questions: PlanInput['q
   let questions = input.questions;
   const overMinutes = Math.max(0, needed(questions) - capacity);
   const dropped: Forecast['dropped'] = [];
-  for (const level of [4, 3] as const) {
+  for (const level of input.inOrder ? [] : [4, 3] as const) {
     if (needed(questions) <= capacity) break;
     const kept = questions.filter((q) => q.level !== level);
     if (kept.length < questions.length) dropped.push({ level, count: questions.length - kept.length });
@@ -81,7 +83,12 @@ export function planDay(input: PlanInput): PlanItem[] {
   // Lesson time that was not used moves to questions. Reviews come first in the list.
   const chosen: PlanItem[] = [];
   for (const item of pending) {
-    if (item.minutes > left) continue;
+    if (item.minutes > left) {
+      if (!input.inOrder || item.kind === 'review') continue;
+      // The next question in line is never skipped. One too long for today is started today.
+      if (left >= DAILY_MINUTES && !chosen.some((c) => c.kind === 'question')) { chosen.push({ ...item, minutes: left }); left = 0; }
+      break;
+    }
     chosen.push(item);
     left -= item.minutes;
     if (left <= 0) break;

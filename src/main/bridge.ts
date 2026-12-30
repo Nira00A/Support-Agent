@@ -103,6 +103,7 @@ export function registerBridge({ session, claude, secrets, updates }: { session:
     'placement.grade': (answers) => s().learning.gradePlacement(answers),
 
     'progress.map': () => s().learning.map(settings()),
+    'progress.path': (role) => s().learning.path(role),
     'progress.all': () => Object.fromEntries(s().learning.allProgress(session.content.index.lessons.map((l) => l.id))),
     'progress.lesson': (id) => s().learning.progress(id),
     'progress.read': (id) => s().learning.markRead(id),
@@ -251,6 +252,8 @@ export function registerBridge({ session, claude, secrets, updates }: { session:
     'hackathons.steps': ({ id, steps }) => s().hackathons.setSteps(id, steps),
     'hackathons.tick': ({ id, done }) => s().hackathons.tick(id, done),
     'hackathons.ideas': (id) => online().assistant.ideas([s().hackathons.get(id)], 3, online().signal),
+    'hackathons.workflow': (id) => s().hackathons.workflow(id),
+    'hackathons.saveWorkflow': ({ id, ...flow }) => s().hackathons.saveWorkflow(id, flow),
     'hackathons.refresh': () => online().refresh('hackathons'),
     'kaggle.state': () => ({ connected: secrets.has('kaggle'), sync: s().updates.get('kaggle') }),
     'kaggle.connect': async (token) => { await online().kaggle(token); secrets.set('kaggle', token); },

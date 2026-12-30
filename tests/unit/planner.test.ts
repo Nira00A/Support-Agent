@@ -94,6 +94,7 @@ describe('today', () => {
 
   it('carries a long lesson over, counting only the days it was ticked', () => {
     const s = setup();
+    s.settings.update({ todayFollows: 'path' });
     const lesson = s.today.get().items[0]!;
     expect(lesson).toMatchObject({ kind: 'lesson', done: false });
     s.goTo('2026-12-30');
@@ -106,6 +107,7 @@ describe('today', () => {
 
   it('keeps finished work when the plan is rebuilt, and fills only the time left', () => {
     const s = setup();
+    s.settings.update({ todayFollows: 'path' });
     const before = s.today.get();
     const lesson = before.items.find((i) => i.kind === 'lesson')!;
     const question = before.items.find((i) => i.kind === 'question')!;

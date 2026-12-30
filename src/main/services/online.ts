@@ -178,7 +178,7 @@ export class Online {
     if (wanted.newsOn && wanted.newsSummaries && edition && edition >= addDays(today, -1) && news.unsummed(edition).length && updates.due('news-summary', 0) && tries('news') < SUMMARY_TRIES) jobs.push(['news-summary', () => this.assistant.summariseNews(edition, this.signal)]);
     if (wanted.hackathonsOn && wanted.hackathonIdeas && updates.due('ideas', DAY) && tries('ideas') < SUMMARY_TRIES) {
       const fresh = hackathons.list().filter((h) => h.ideas.length === 0 && h.endsOn >= addDays(today, 3)).sort((a, b) => Number(b.joined) - Number(a.joined)).slice(0, NEW_IDEAS);
-      if (fresh.length) jobs.push(['ideas', () => this.assistant.ideas(fresh, 1, this.signal)]);
+      if (fresh.length) jobs.push(['ideas', () => this.assistant.ideas(fresh, 1, this.signal, 1)]);
     }
     if (jobs.length === 0 || this.signal.aborted) return;
     const status = await this.#p.claude.status();

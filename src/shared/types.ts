@@ -59,6 +59,14 @@ export interface ExerciseMeta {
   lesson: string;
 }
 
+/** 1 starts from scratch, 2 is what the work needs every day, 3 is advanced. */
+export type ClusterLevel = 1 | 2 | 3;
+export const CLUSTER_LEVELS: Record<ClusterLevel, string> = { 1: 'From scratch', 2: 'Working knowledge', 3: 'Advanced' };
+/** Lessons that belong together. A lesson is in one cluster at most. */
+export interface Cluster { id: string; level: ClusterLevel; title: string; outcome: string; lessons: string[] }
+/** The full path to a role, as clusters in the order to learn them. */
+export interface RolePath { role: string; clusters: string[] }
+
 export interface PlacementArea { id: string; title: string; quizzes: string[]; lessons: string[] }
 
 export interface ContentIndex {
@@ -67,10 +75,12 @@ export interface ContentIndex {
   phases: Phase[];
   lessons: LessonMeta[];
   roles: Role[];
+  clusters: Cluster[];
+  paths: RolePath[];
   topics: Topic[];
   questions: QuestionMeta[];
   sections: Record<string, string[]>;
-  /** The release 1 choice where it differs, so answers given then still count. */
+  /** What older releases chose where it differs, so answers given then still count. */
   earlier: Record<string, string[]>;
   exercises: ExerciseMeta[];
   placement: PlacementArea[];
@@ -89,7 +99,7 @@ export interface MapLevel {
   status: LevelStatus;
 }
 
-export interface MapStage { title: string; outcome: string; levels: MapLevel[] }
+export interface MapStage { title: string; outcome: string; level?: ClusterLevel; levels: MapLevel[] }
 
 export interface LessonProgress {
   read: boolean;
@@ -136,6 +146,8 @@ export interface TodayView {
   forecast: Forecast;
   /** Points so far, as a level and the way to the next. */
   level: { level: number; into: number; size: number };
+  /** The whole curriculum in order, or null when the plan follows My path. */
+  place: { title: string; done: number; total: number }[] | null;
   deadlines: { id: string; title: string; daysLeft: number }[];
   nextSteps: { id: number; company: string; text: string; day: Day; overdue: boolean }[];
 }
@@ -197,6 +209,8 @@ export interface Settings {
   claudePath: string;
   foundations: string[];
   leetcodeInPlan: boolean;
+  /** Today goes through the whole curriculum from maths on, or only along My path. */
+  todayFollows: 'curriculum' | 'path';
   leetcodeUser: string;
   newsOn: boolean;
   newsSummaries: boolean;
@@ -256,7 +270,13 @@ export interface Course { id: number; title: string; playlist: string; startsOn:
 // ---------- Hackathons ----------
 
 export interface HackathonStep { id: number; text: string; done: boolean }
-export interface HackathonIdea { title: string; pitch: string; build: string }
+/** `who` and `method` are missing on ideas made before version 2.1.14. */
+export interface HackathonIdea { title: string; pitch: string; build: string; who?: string; method?: string }
+export const CARD_COLORS = ['blue', 'green', 'gold', 'red', 'grey'] as const;
+export interface WorkflowCard { id: string; text: string; color: (typeof CARD_COLORS)[number]; x: number; y: number; w: number; h: number }
+export interface WorkflowLine { id: string; source: string; target: string; label: string }
+/** The owner's own drawing under a hackathon. */
+export interface Workflow { cards: WorkflowCard[]; lines: WorkflowLine[] }
 export interface Hackathon {
   id: string; site: string; title: string; url: string; startsOn: Day | null; endsOn: Day; place: string; online: boolean; themes: string[]; prize: string;
   joined: boolean; own: boolean; ideas: HackathonIdea[]; steps: HackathonStep[];

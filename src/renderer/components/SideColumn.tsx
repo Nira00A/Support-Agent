@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { addDays, formatDay, localDay, weekday } from '../../shared/dates.ts';
+import { addDays, daysBetween, formatDay, localDay, weekday } from '../../shared/dates.ts';
 import { shade } from '../../shared/scoring.ts';
 import { content, go, plural, useAction, useCall } from '../lib.ts';
 import { DayDialog } from './ActivityGrid.tsx';
@@ -8,7 +8,7 @@ import { Dialog, Meter } from './ui.tsx';
 
 /** Focus, progress, the month and playlists: the column beside the main pages. */
 export function SideColumn() {
-  return <aside className="side" aria-label="Your progress and activity"><FocusCard /><Progress /><Month /><Playlists /></aside>;
+  return <aside className="side" aria-label="Your progress and activity"><FocusCard /><Progress /><Month /><Playlists /><Starred /></aside>;
 }
 
 function FocusCard() {
@@ -91,6 +91,20 @@ function Month() {
       </div>
       <p className="scale" aria-hidden="true">Less {[0, 1, 2, 3, 4].map((s) => <i key={s} className={`shade-${s}`} />)} More</p>
       {open && <DayDialog day={open} onClose={() => setOpen(null)} />}
+    </section>
+  );
+}
+
+/** The hackathons the owner starred, soonest deadline first. */
+function Starred() {
+  const { data: stars } = useCall('stars.list', 'hackathon');
+  const { data: list } = useCall('hackathons.list');
+  const today = localDay();
+  const starred = (list ?? []).filter((h) => stars?.includes(h.id) && h.endsOn >= today);
+  return (
+    <section className="card">
+      <h2><a href="#/my-hackathons">My hackathons</a></h2>
+      {starred.length ? <ul className="plain-links">{starred.slice(0, 6).map((h) => <li key={h.id}><a href={`#/hackathons/${h.id}`}><span>{h.title}</span><span className="muted">{h.endsOn === today ? 'Today' : `${daysBetween(today, h.endsOn)} d`}</span></a></li>)}</ul> : <p className="muted">Star a hackathon to keep it here.</p>}
     </section>
   );
 }

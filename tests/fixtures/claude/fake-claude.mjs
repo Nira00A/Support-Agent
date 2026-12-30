@@ -20,12 +20,19 @@ if (mode === 'signed-out') { say({ type: 'result', is_error: true, result: 'Not 
 if (mode === 'old') { console.error("error: unknown option '--restricted'"); process.exit(1); }
 if (mode === 'silent') process.exit(1);
 if (mode === 'slow') await new Promise((r) => setTimeout(r, 20_000));
+// The first idea again and again, as a lazy reply would, with new ones only when it is asked for more than one.
+const shipLog = { title: 'Ship log', who: 'Harbour masters', method: 'Document reading', pitch: 'Reads the harbour log for you.', build: 'A small pipeline over PDFs.' };
+const more = [
+  { title: 'Orchard Frost Watch', who: 'Apple growers', method: 'Time series', pitch: 'Warns apple growers hours before frost reaches the lowest rows of trees.', build: 'Start with one public weather station.' },
+  { title: 'Braille Menu Maker', who: 'Blind diners', method: 'Photo reading', pitch: 'Turns a photographed restaurant card into a file for a braille printer.', build: 'Try the layout step first.' },
+];
 if (args.includes('--json-schema')) {
+  if (process.env.FAKE_WAIT && prompt.includes('<hackathon')) await new Promise((r) => setTimeout(r, Number(process.env.FAKE_WAIT)));
   const schema = JSON.parse(args[args.indexOf('--json-schema') + 1]);
   const keys = Object.keys(schema.properties);
   const structured_output = mode === 'malformed' ? { nothing: true }
     : keys.includes('problems') ? { problems: [{ title: 'Why did the cache miss?', topic: 'rag', kind: 'debug', level: 3, minutes: 10, prompt: 'The cache never hits.', answer: 'The key holds a timestamp, so it is always new.' }] }
-      : keys.includes('hackathons') ? { hackathons: [{ number: 1, ideas: [{ title: 'Ship log', pitch: 'Reads the harbour log for you.', build: 'A small pipeline over PDFs.' }] }, { number: 99, ideas: [{ title: 'Stray', pitch: 'Belongs to nothing.', build: 'Must be ignored.' }] }] }
+      : keys.includes('hackathons') ? { hackathons: [{ number: 1, directions: [], ideas: prompt.includes('Write those 3') ? [shipLog, ...more] : [shipLog] }, { number: 99, directions: [], ideas: [{ title: 'Stray', who: 'Nobody', method: 'None', pitch: 'Belongs to nothing.', build: 'Must be ignored.' }] }] }
         : { summary: 'A quiet day, with one release that matters.', items: [{ number: 1, summary: 'A new model is out.', lessons: [1, 999] }, { number: 77, summary: 'Belongs to nothing.', lessons: [] }] };
   console.log(JSON.stringify({ type: 'result', is_error: false, result: '', structured_output }));
 } else {

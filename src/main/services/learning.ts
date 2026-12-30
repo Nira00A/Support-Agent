@@ -1,6 +1,6 @@
 import type { Day } from '../../shared/dates.ts';
 import { QUIZ_PASS, SECTION_QUESTIONS } from '../../shared/scoring.ts';
-import type { LessonProgress, MapStage, QuizResult, Rating, Settings, TopicStrength } from '../../shared/types.ts';
+import type { ClusterLevel, LessonProgress, MapStage, QuizResult, Rating, Settings, TopicStrength } from '../../shared/types.ts';
 import type { PlacementQuestion, PlacementResult } from '../../shared/api.ts';
 import type { Activity, Clock } from './activity.ts';
 import { DEV_TOPIC, type ContentStore } from './content.ts';
@@ -116,12 +116,25 @@ export class Learning {
       ...(foundations.length ? [{ title: 'Foundations', outcome: 'Close the gaps from your placement quiz.', lessons: foundations }] : []),
       ...role.stages,
     ];
+    return this.#levels(stages);
+  }
+
+  /** The full path to a role, from scratch to advanced. */
+  path(role: string): MapStage[] {
+    const { clusters, paths } = this.#content.index;
+    const path = paths.find((p) => p.role === role);
+    if (!path) throw new Error('There is no path for that role.');
+    return this.#levels(path.clusters.map((id) => clusters.find((c) => c.id === id)!));
+  }
+
+  #levels(stages: readonly { title: string; outcome: string; level?: ClusterLevel; lessons: string[] }[]): MapStage[] {
     const all = this.allProgress(stages.flatMap((s) => s.lessons));
     let order = 0;
     let currentFound = false;
     return stages.map((stage) => ({
       title: stage.title,
       outcome: stage.outcome,
+      ...(stage.level ? { level: stage.level } : {}),
       levels: stage.lessons.map((id) => {
         const lesson = this.#content.lesson(id);
         const p = all.get(id)!;

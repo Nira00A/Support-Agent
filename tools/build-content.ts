@@ -11,7 +11,7 @@ import { parse as parseYaml } from 'yaml';
 import { SECTION_QUESTIONS } from '../src/shared/scoring.ts';
 import { escapePrices } from './prices.ts';
 import type {
-  AnswerPart, ContentIndex, ExerciseMeta, Level, LessonMeta, Phase, PlacementArea, Question, QuizQuestion, Role, Topic,
+  AnswerPart, Cluster, ContentIndex, ExerciseMeta, Level, LessonMeta, Phase, PlacementArea, Question, QuizQuestion, Role, RolePath, Topic,
 } from '../src/shared/types.ts';
 
 const COMMIT = '9aea51d1da44431424bd1198e59ce25a63db3a5a';
@@ -194,10 +194,10 @@ const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').re
  * Questions written for Cobalt, in content/questions. A file holds `# lesson id` headings, and under
  * each one questions that start with `## title | kind | level | minutes`.
  */
-function buildOwnQuestions(lessons: LessonMeta[], roles: Role[]): Question[] {
+function buildOwnQuestions(lessons: LessonMeta[], roles: Role[], files: (name: string) => boolean): Question[] {
   const byId = new Map(lessons.map((l) => [l.id, l]));
   const parts: Record<string, string> = { Answer: 'Answer', 'Follow-ups': 'Follow-ups', 'Common wrong answers': 'Common wrong answers' };
-  return readdirSync(join(own, 'questions')).filter((f) => f.endsWith('.md')).sort().flatMap((file) => {
+  return readdirSync(join(own, 'questions')).filter((f) => f.endsWith('.md') && files(f)).sort().flatMap((file) => {
     const text = readFileSync(join(own, 'questions', file), 'utf8').replaceAll('\r\n', '\n');
     return text.split(/^# (?=phases\/)/m).slice(1).flatMap((section) => {
       const id = section.slice(0, section.indexOf('\n')).trim();
@@ -279,6 +279,17 @@ function buildRoles(ids: ReadonlySet<string>): Role[] {
   });
 }
 
+/** The full path of every role, from the shared clusters in content/paths.json. */
+function buildPaths(lessons: readonly LessonMeta[], roles: readonly Role[]): { clusters: Cluster[]; paths: RolePath[] } {
+  const byNumber = new Map(lessons.map((l) => [`${l.phase}/${l.number}`, l.id]));
+  const own = readOwn<{ clusters: Cluster[]; paths: RolePath[] }>('paths.json');
+  const clusters = own.clusters.map((c) => ({ ...c, lessons: c.lessons.map((n) => byNumber.get(n) ?? fail(`Cluster ${c.id}: no lesson ${n}`)) }));
+  const known = new Set(clusters.map((c) => c.id));
+  for (const p of own.paths) for (const c of p.clusters) if (!known.has(c)) fail(`Path ${p.role}: no cluster ${c}`);
+  for (const r of roles) if (!own.paths.some((p) => p.role === r.id)) fail(`No path for ${r.id}`);
+  return { clusters, paths: roles.map((r) => own.paths.find((p) => p.role === r.id)!) };
+}
+
 function buildExercises(lessonIds: ReadonlySet<string>): ExerciseMeta[] {
   return dirs('practice').filter((d) => !d.startsWith('_')).map((id) => {
     const meta = JSON.parse(read('practice', id, 'meta.json')) as ExerciseMeta;
@@ -336,10 +347,12 @@ const exercises = buildExercises(new Set(ids));
 const { lessons, quizzes, figures } = buildLessons(ids, phaseDefaults, topicOf, exercises);
 const roles = buildRoles(idSet);
 const bundled = buildQuestions(idSet);
-const questions = [...bundled, ...buildOwnQuestions(lessons, roles)];
+const release2 = [...bundled, ...buildOwnQuestions(lessons, roles, (f) => f !== 'mathematics.md')];
+const questions = [...release2, ...buildOwnQuestions(lessons, roles, (f) => f === 'mathematics.md')];
 const sections = buildSections(lessons, questions);
-// Release 1 chose from fewer questions. Answers given to those still count towards a lesson's star.
-const earlier = Object.fromEntries(Object.entries(buildSections(lessons, bundled)).map(([id, list]) => [id, list.filter((q) => !sections[id]!.includes(q))] as const).filter(([, list]) => list.length > 0));
+// Older releases chose from fewer questions. Answers given to those still count towards a lesson's star.
+const older = [bundled, release2].map((list) => buildSections(lessons, list));
+const earlier = Object.fromEntries(lessons.map(({ id }) => [id, [...new Set(older.flatMap((s) => s[id]!))].filter((q) => !sections[id]!.includes(q))] as const).filter(([, list]) => list.length > 0));
 if (new Set(questions.map((q) => q.id)).size !== questions.length) fail('Two questions share an id');
 const placement = readOwn<PlacementArea[]>('placement.json');
 for (const id of placement.flatMap((a) => [...a.quizzes, ...a.lessons])) if (!idSet.has(id)) fail(`Placement: unknown lesson ${id}`);
@@ -351,7 +364,7 @@ cpSync(join(src, 'LICENSE'), join(out, 'LICENSE'));
 cpSync(join(own, 'leetcode.json'), join(out, 'leetcode.json'));
 
 const index: ContentIndex = {
-  commit: COMMIT, source: REPO, phases: phaseDefaults.map(({ number, title }) => ({ number, title })), lessons, roles, topics,
+  commit: COMMIT, source: REPO, phases: phaseDefaults.map(({ number, title }) => ({ number, title })), lessons, roles, ...buildPaths(lessons, roles), topics,
   questions: questions.map(({ prompt: _p, answer: _a, ...meta }) => meta), sections, earlier, exercises, placement,
 };
 writeFileSync(join(out, 'index.json'), JSON.stringify(index));

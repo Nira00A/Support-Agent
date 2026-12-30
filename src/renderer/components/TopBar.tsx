@@ -7,7 +7,7 @@ import { Dialog, Inline, useInk } from './ui.tsx';
 
 const NAV: { label: string; path: string; owns: string[]; menu?: [string, string][] }[] = [
   { label: 'Today', path: 'today', owns: ['today'] },
-  { label: 'Learn', path: 'roadmap', owns: ['roadmap', 'lesson', 'courses', 'course', 'video', 'notes', 'note'], menu: [['Roadmap', 'roadmap'], ['Courses', 'courses'], ['Notes', 'notes']] },
+  { label: 'Learn', path: 'roadmap', owns: ['roadmap', 'lesson', 'courses', 'course', 'video', 'my-hackathons', 'notes', 'note'], menu: [['Roadmap', 'roadmap'], ['Courses', 'courses'], ['My hackathons', 'my-hackathons'], ['Notes', 'notes']] },
   { label: 'My maps', path: 'maps', owns: ['maps', 'map'] },
   { label: 'Practice', path: 'practice', owns: ['practice', 'question', 'exercise', 'leetcode'], menu: [['Questions', 'practice'], ['LeetCode', 'leetcode'], ['Reviews', 'practice/reviews'], ['Exercises', 'practice/exercises']] },
   { label: 'Compete', path: 'hackathons', owns: ['hackathons', 'calendar'], menu: [['Hackathons', 'hackathons'], ['Calendar', 'calendar']] },
