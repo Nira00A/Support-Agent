@@ -446,12 +446,18 @@ test('agent: GPT down the right side of the window, from top to bottom', async (
     }).toEqual([0, 0, 0, 0, 0]);
   };
   await fills();
+  // Text is wider on some PCs. In the smallest window, the top bar still ends where the agent begins.
+  await first.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1024, 720));
+  await page.addStyleTag({ content: '.top nav a { letter-spacing: .06em; }' });
+  await fills();
+  const [moon, last] = [await page.getByRole('button', { name: /Use the (light|dark) theme/ }).boundingBox(), await dock.boundingBox()];
+  expect(moon!.x + moon!.width).toBeLessThanOrEqual(last!.x);
   await expect(page.getByRole('button', { name: 'Close agent' })).toBeHidden();
   await dock.getByLabel('Message', { exact: true }).fill('What matters in chunking?');
   await page.keyboard.press('Enter');
   await expect(dock.getByText('Measure it on your own questions.')).toBeVisible();
-  const last = JSON.parse(readFileSync(join(cobalt.root, 'claude.jsonl'), 'utf8').trim().split('\n').at(-1)!) as { args: string[] };
-  expect(last.args).toEqual(expect.arrayContaining(['gpt-6-astra', 'features.shell_tool=false']));
+  const call = JSON.parse(readFileSync(join(cobalt.root, 'claude.jsonl'), 'utf8').trim().split('\n').at(-1)!) as { args: string[] };
+  expect(call.args).toEqual(expect.arrayContaining(['gpt-6-astra', 'features.shell_tool=false']));
 
   // It is part of the window, so it is still there after a restart.
   await first.app.close();
