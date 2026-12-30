@@ -1,7 +1,16 @@
 name: Build
 on:
   push:
+  # By hand, for when GitHub has no free machine of the usual kind.
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Windows machine
+        type: choice
+        options: [windows-latest, windows-2025, windows-2022]
+      notes:
+        description: Text of the release
+        default: Built by hand from the latest code.
 
 permissions:
   contents: read
@@ -12,7 +21,7 @@ concurrency:
 
 jobs:
   test:
-    runs-on: windows-latest
+    runs-on: ${{ inputs.runner || 'windows-latest' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -31,7 +40,7 @@ jobs:
         with: { name: failed-tests, path: test-results, if-no-files-found: ignore }
 
   installer:
-    runs-on: windows-latest
+    runs-on: ${{ inputs.runner || 'windows-latest' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -84,7 +93,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: v3.0.${{ github.run_number }}
-          MESSAGE: ${{ github.event.head_commit.message }}
+          MESSAGE: ${{ github.event.head_commit.message || inputs.notes }}
         run: |
           if gh release view "$TAG" > /dev/null 2>&1; then echo "$TAG is already out."; exit 0; fi
           printf '%s\n' "${MESSAGE%%$'\n'*}" > notes.txt
