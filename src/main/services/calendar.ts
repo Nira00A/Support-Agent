@@ -2,14 +2,16 @@ import { addDays, daysBetween, localDay, type Day } from '../../shared/dates.ts'
 import type { CalendarItem, OwnEvent } from '../../shared/types.ts';
 import type { Applications } from './applications.ts';
 import type { Clock } from './activity.ts';
+import type { Companies } from './companies.ts';
 import type { Courses } from './courses.ts';
 import type { Db } from './database.ts';
 import type { Hackathons } from './hackathons.ts';
 import type { Learning } from './learning.ts';
 import { lessonShare } from './planner.ts';
 import type { SettingsStore } from './settings.ts';
+import type { TakeHomes } from './take-homes.ts';
 
-interface Parts { db: Db; settings: SettingsStore; learning: Learning; applications: Applications; courses: Courses; hackathons: Hackathons; now: Clock }
+interface Parts { db: Db; settings: SettingsStore; learning: Learning; applications: Applications; courses: Courses; hackathons: Hackathons; companies: Companies; takeHomes: TakeHomes; now: Clock }
 
 /** Gathers everything with dates into bars. Only the owner's own events are stored here. */
 export class Calendar {
@@ -17,12 +19,19 @@ export class Calendar {
   constructor(parts: Parts) { this.#p = parts; }
 
   items(from: Day, to: Day): CalendarItem[] {
-    const { settings, applications, courses, hackathons } = this.#p;
+    const { settings, applications, courses, hackathons, companies, takeHomes } = this.#p;
     const interviewOn = settings.get().interviewOn;
     const all: CalendarItem[] = [
       ...(interviewOn ? [{ id: 'interview:main', kind: 'interview' as const, title: 'Interview', start: interviewOn, end: interviewOn, progress: null, color: 'orange', route: 'settings', movable: true }] : []),
       ...applications.list().filter((a) => a.nextStepOn && !['rejected', 'withdrawn'].includes(a.status)).map((a): CalendarItem => ({
         id: `step:${a.id}`, kind: 'step', title: `${a.company}: ${a.nextStep || 'next step'}`, start: a.nextStepOn!, end: a.nextStepOn!, progress: null, color: 'orange', route: `jobs/${a.id}`, movable: true,
+      })),
+      ...companies.list().filter((p) => p.interviewOn).map((p): CalendarItem => {
+        const tasks = p.days.reduce((n, d) => n + d.tasks.length, 0);
+        return { id: `company:${p.id}`, kind: 'company', title: `Interview at ${p.company}`, start: p.startsOn <= p.interviewOn! ? p.startsOn : p.interviewOn!, end: p.interviewOn!, progress: tasks ? p.done.length / tasks : 0, color: 'orange', route: `companies/${p.id}`, movable: false };
+      }),
+      ...takeHomes.list().filter((t) => t.status === 'running').map((t): CalendarItem => ({
+        id: `take-home:${t.id}`, kind: 'take-home', title: t.title, start: localDay(new Date(t.startedAt)), end: localDay(new Date(t.endsAt)), progress: null, color: 'violet', route: `take-homes/${t.id}`, movable: false,
       })),
       ...hackathons.list().filter((h) => h.joined).map((h): CalendarItem => ({
         id: `hackathon:${h.id}`, kind: 'hackathon', title: h.title, start: h.startsOn && h.startsOn <= h.endsOn ? h.startsOn : h.endsOn, end: h.endsOn,

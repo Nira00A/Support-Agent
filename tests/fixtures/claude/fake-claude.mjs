@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Stands in for Claude Code. FAKE_CLAUDE picks how it behaves, and each call is written down for the test.
 import { appendFileSync } from 'node:fs';
+import { careerReply } from '../agents/career-replies.mjs';
 const args = process.argv.slice(2);
 const mode = process.env.FAKE_CLAUDE ?? 'ok';
 const say = (o) => process.stdout.write(`${JSON.stringify(o)}\n`);
@@ -30,7 +31,9 @@ if (args.includes('--json-schema')) {
   if (process.env.FAKE_WAIT && prompt.includes('<hackathon')) await new Promise((r) => setTimeout(r, Number(process.env.FAKE_WAIT)));
   const schema = JSON.parse(args[args.indexOf('--json-schema') + 1]);
   const keys = Object.keys(schema.properties);
+  if (process.env.FAKE_WAIT_ALL) await new Promise((r) => setTimeout(r, Number(process.env.FAKE_WAIT_ALL)));
   const structured_output = mode === 'malformed' ? { nothing: true }
+    : careerReply(schema, prompt) ? careerReply(schema, prompt)
     : keys.includes('problems') ? { problems: [{ title: 'Why did the cache miss?', topic: 'rag', kind: 'debug', level: 3, minutes: 10, prompt: 'The cache never hits.', answer: 'The key holds a timestamp, so it is always new.' }] }
       : keys.includes('hackathons') ? { hackathons: [{ number: 1, directions: [], ideas: prompt.includes('Write those 3') ? [shipLog, ...more] : [shipLog] }, { number: 99, directions: [], ideas: [{ title: 'Stray', who: 'Nobody', method: 'None', pitch: 'Belongs to nothing.', build: 'Must be ignored.' }] }] }
         : { summary: 'A quiet day, with one release that matters.', items: [{ number: 1, summary: 'A new model is out.', lessons: [1, 999] }, { number: 77, summary: 'Belongs to nothing.', lessons: [] }] };

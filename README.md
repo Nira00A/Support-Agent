@@ -2,7 +2,7 @@
 
 A Windows desktop app for AI engineering interview preparation. It turns the
 [AI Engineering from Scratch](https://github.com/rohitg00/ai-engineering-from-scratch)
-curriculum into a daily plan, a level map and interview practice, and it tracks
+curriculum into a daily plan, a level map, interview practice and timed mock interviews, and it tracks
 job applications in one place. It works offline, and your data stays on your PC.
 
 ## Install
@@ -28,13 +28,13 @@ Put `[skip ci]` in the commit message to push without one.
 
 | Section | What it is for |
 |---|---|
-| Today | The day's plan along the path of the role you choose: the next lesson from its start, one from the core of the role, their questions, one daily question, deadlines and news |
-| Learn | The roadmap as levels with three stars each, My paths with every role you have chosen and its progress, a full path from scratch to advanced for all six roles with what connects them, YouTube courses you watch in the app, your starred hackathons, and notes |
+| Today | What to do next, then the day's plan along the path of the role you choose, one daily question, weak points to go over, deadlines and news |
+| Learn | The roadmap as levels with three stars each, My paths with every role you have chosen and its progress, a full path for all six roles, YouTube courses you watch in the app, a portfolio project for each role with milestones, a one-page revision sheet for each lesson that you can save as PDF, starred hackathons, notes, and AI news once every 24 hours |
 | My maps | Roadmaps you draw by dragging lessons, topics, links and notes |
-| Practice | 922 interview questions, spaced reviews, playlists, LeetCode lists, and 51 exercises that open in your editor |
+| Practice | 974 interview questions, spaced reviews, playlists, LeetCode lists, 51 exercises that open in your editor, and a mistake notebook that brings back weak points until they are fixed |
+| Interview | Timed mock interviews with follow-up questions and a score, system design rounds with a drawing board, take-home assignments done in your own editor, how ready you are for a junior, mid-level or senior job, and day-by-day plans made from a job description |
 | Compete | AI hackathons with a filter for prize money, ideas that never repeat earlier ones and a canvas to draw your workflow, and a calendar with a bar for everything that runs over days |
-| News | AI news once every 24 hours with a dated summary, and a library of the past days |
-| Jobs | Every application, grouped by job site, with CSV import and export |
+| Jobs | Every application grouped by job site, which sites and resumes get replies, your resume matched against a job, and LinkedIn posts with a picture |
 | Settings | Role, dates, daily time, theme, editor, data folder and every connected app |
 
 Every lesson, question, video and article has a note. Notes are Markdown files with
@@ -46,8 +46,8 @@ All of these are optional. Each one has a switch or a **Disconnect** button in
 **Settings > Connected apps**.
 
 **The agent** answers in the bottom right corner or, with **Full height**, down the
-right fifth of the window. It also writes the news summary, hackathon ideas and new
-problems. Choose who that is at the top of the chat. Each one uses a program on your
+right fifth of the window. It is also your interviewer, and writes the news summary,
+hackathon ideas, new problems, company plans and posts. Choose who that is at the top of the chat. Each one uses a program on your
 PC and your own plan, so there are no API credits to buy:
 
 | Agent | Program | Install in PowerShell | Then run |
@@ -61,11 +61,16 @@ Cobalt never sees a password, and refuses a Claude or Codex sign-in that is char
 per use. It gives no agent permission to change files or run commands. Claude can read a folder with
 your progress and notes. The others get only the parts that fit your question. What
 an agent reads goes to its company under your account, except with a model that runs
-on your PC, and Settings can leave out notes and jobs.
+on your PC, and Settings can leave out notes and jobs. Email addresses, phone numbers and
+links are taken out of a resume before an agent reads it.
 
 **LeetCode** needs only your public username. Cobalt then ticks off problems you
 have solved. A session cookie is optional and gives your full history. It is
 encrypted on your PC and sent only to leetcode.com.
+
+**LinkedIn** posts are written by the agent from what you learned, the way you ask,
+with a picture that Cobalt draws and your own screenshots. Cobalt copies the text and
+opens LinkedIn, and you post it yourself. It never signs in to LinkedIn.
 
 **YouTube, news and hackathon sites** are read without an account.
 

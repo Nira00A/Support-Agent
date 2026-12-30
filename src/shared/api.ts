@@ -1,8 +1,12 @@
 import { z } from 'zod';
+import {
+  CARD_LAYOUTS, CARD_PALETTES, DESIGN_MINUTES, MOCK_MINUTES, POST_LENGTH, ROUNDS, SENIORITIES, type ApplicationStats, type CompanyPlan, type Interview, type InterviewSummary, type Mistake, type Post, type PostPicture,
+  type Project, type Readiness, type Resume, type ResumeMatch, type Sheet, type TakeHome, type TakeHomeSummary,
+} from './career.ts';
 import type { Day } from './dates.ts';
 import {
   APPLICATION_STATUSES, type ActivityDay, type ActivityEvent, type Application, type ContentIndex, type CustomMap, type CustomMapSummary, type Editor,
-  type ExerciseMeta, type ImportResult, type LessonMeta, type LessonProgress, type MapStage, type MoveCheck, type Platform, type Question, type QuizQuestion,
+  type ExerciseMeta, type ImportResult, type LessonMeta, type LessonProgress, type MapStage, type MoveCheck, type Platform, type Question, type QuestionMeta, type QuizQuestion,
   type QuizResult, type Rating, type SearchHit, type Settings, type StorageState, type TodayView, type TopicStrength, PROBLEM_KINDS, ITEM_KINDS,
   type AppEvent, type Article, type CalendarItem, type ChatMessage, type ChatSummary, type AgentView, AGENT_IDS, type Course, type Edition, type Focus, type Hackathon,
   type LeetProblem, type LeetState, type NewsState, type Note, type NoteGraph, type NoteSaved, type NoteSummary, type OwnEvent, type Playlist, type SourceState, type SyncState, type UpdateState, type Workflow, CARD_COLORS,
@@ -19,7 +23,7 @@ const coordinate = z.number().finite();
 
 const application = z.object({
   id: rowId.optional(), platformId: rowId, company: text(300), role: text(300), status: z.enum(APPLICATION_STATUSES),
-  appliedOn: day.nullable(), location: text(300), link: text(4000), contact: text(1000), nextStep: text(1000), nextStepOn: day.nullable(), notes: text(50_000),
+  appliedOn: day.nullable(), location: text(300), link: text(4000), contact: text(1000), nextStep: text(1000), nextStepOn: day.nullable(), notes: text(50_000), resumeId: rowId.nullable().optional(),
 });
 
 const slug = z.string().regex(/^[a-z0-9-]{1,200}$/, 'That is not a LeetCode problem.');
@@ -38,6 +42,23 @@ const customMap = z.object({
   })).max(5000),
   edges: z.array(z.object({ id: text(300), source: text(100), target: text(100) })).max(20_000),
 });
+
+const seniority = z.enum(SENIORITIES);
+const posting = z.string().trim().min(80, 'Paste the whole job description.').max(40_000);
+const flow = {
+  cards: z.array(z.object({ id: text(100), text: text(10_000), color: z.enum(CARD_COLORS), x: coordinate, y: coordinate, w: z.number().min(40).max(5000), h: z.number().min(30).max(5000) })).max(2000),
+  lines: z.array(z.object({ id: text(100), source: text(100), target: text(100), label: text(300) })).max(5000),
+};
+const picture = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('card'), card: z.object({
+    layout: z.enum(CARD_LAYOUTS), palette: z.enum(CARD_PALETTES), title: text(200), items: z.array(text(300)).max(8), leftTitle: text(80), rightTitle: text(80), others: z.array(text(300)).max(8), code: text(2000), big: text(60), note: text(400),
+  }) }),
+  z.object({ type: z.literal('drawing'), svg: text(80_000) }),
+]);
+/** A picture as text. The main process checks what it really holds. */
+const imageData = z.string().startsWith('data:image/').max(17_000_000, 'That picture is larger than 12 MB.');
+/** What an agent can be busy with, one of each at a time. */
+export const JOBS = ['problems', 'interview', 'take-home', 'sheet', 'company', 'match', 'post'] as const;
 
 /** Every call the interface can make. The main process checks each input against this list. */
 export const API = {
@@ -64,6 +85,7 @@ export const API = {
     onboarded: z.boolean(), role: id, maxLevel: level, interviewOn: day.nullable(), minutesPerDay: z.int().min(10).max(960), theme: z.enum(['dark', 'light']),
     editor: text(1000), claudePath: z.literal(''), gptPath: z.literal(''), geminiPath: z.literal(''), agent: z.enum(AGENT_IDS), agentModel: z.partialRecord(z.enum(AGENT_IDS), z.string().max(200).regex(/^([\w][\w.:/-]*)?$/)), agentFull: z.boolean(), foundations: z.array(id).max(100), leetcodeInPlan: z.boolean(), paths: z.array(id).max(50), newsOn: z.boolean(), newsSummaries: z.boolean(), updatesOn: z.boolean(),
     hackathonsOn: z.boolean(), hackathonIdeas: z.boolean(), claudeNotes: z.boolean(), claudeJobs: z.boolean(), agentsTold: z.array(z.enum(AGENT_IDS)).max(10),
+    shareName: text(120), shareHeadline: text(200), shareLink: z.union([z.literal(''), z.url({ protocol: /^https$/, hostname: /(^|\.)linkedin\.com$/ })], 'Paste the address of your LinkedIn profile.'),
   }).partial(),
 
   'content.index': none,
@@ -175,10 +197,7 @@ export const API = {
   'hackathons.tick': z.object({ id: rowId, done: z.boolean() }),
   'hackathons.ideas': id,
   'hackathons.workflow': id,
-  'hackathons.saveWorkflow': z.object({
-    id, cards: z.array(z.object({ id: text(100), text: text(10_000), color: z.enum(CARD_COLORS), x: coordinate, y: coordinate, w: z.number().min(40).max(5000), h: z.number().min(30).max(5000) })).max(2000),
-    lines: z.array(z.object({ id: text(100), source: text(100), target: text(100), label: text(300) })).max(5000),
-  }),
+  'hackathons.saveWorkflow': z.object({ id, ...flow }),
   'hackathons.refresh': none,
   'kaggle.state': none,
   'kaggle.connect': z.string().trim().min(10, 'Paste the whole token.').max(4000),
@@ -198,8 +217,78 @@ export const API = {
   'chat.send': z.object({ chat: id.optional(), text: z.string().trim().min(1).max(50_000), place: z.object({ screen: text(40), id: text(400) }) }),
   'chat.stop': none,
   'problems.write': z.object({ about: text(1000), kind: z.enum(['any', ...PROBLEM_KINDS]), level: z.union([z.literal(0), level]), count: z.int().min(1).max(10), lesson: id.optional() }),
-  'problems.stop': none,
+  'work.stop': z.enum(JOBS),
   'problems.remove': id,
+
+  'interviews.list': z.enum(['mock', 'design']).optional(),
+  'interviews.get': rowId,
+  'interviews.start': z.object({
+    kind: z.enum(['mock', 'design']), round: z.enum(ROUNDS), topic: text(80), seniority, minutes: z.union([...MOCK_MINUTES, ...DESIGN_MINUTES].map((m) => z.literal(m))),
+    question: id.optional(), own: text(8000).optional(), plan: rowId.optional(),
+  }),
+  'interviews.answer': z.object({ id: rowId, text: z.string().trim().min(1, 'Write your answer first.').max(30_000), seconds: z.number().min(0).max(36_000) }),
+  'interviews.reply': rowId,
+  'interviews.end': rowId,
+  'interviews.score': rowId,
+  'interviews.remove': rowId,
+  'interviews.designs': none,
+  'interviews.board': rowId,
+  'interviews.saveBoard': z.object({ id: rowId, ...flow }),
+
+  'readiness.get': id,
+
+  'mistakes.list': none,
+  'mistakes.add': z.object({ title: title(300), topic: text(80), gap: text(8000) }),
+  'mistakes.rate': z.object({ id: rowId, rating }),
+  'mistakes.note': z.object({ id: rowId, text: text(8000) }),
+  'mistakes.remove': rowId,
+
+  'takeHomes.library': none,
+  'takeHomes.list': none,
+  'takeHomes.get': rowId,
+  'takeHomes.start': z.object({ question: id.optional(), about: text(1000).optional(), minutes: z.int().min(10).max(10_080), seniority }),
+  'takeHomes.open': rowId,
+  'takeHomes.handIn': rowId,
+  'takeHomes.review': rowId,
+  'takeHomes.remove': rowId,
+
+  'sheets.get': z.array(id).min(1).max(120),
+  'sheets.write': id,
+  'sheets.reset': id,
+  'sheets.savePdf': title(120),
+
+  'projects.list': none,
+  'projects.start': id,
+  'projects.link': z.object({ role: id, link: z.union([z.literal(''), z.url({ protocol: /^https?$/ })], 'Paste the full address, with https://.') }),
+  'projects.tick': z.object({ role: id, milestone: id, proof: z.string().trim().min(3, 'Write down what proves it, such as a link or a number.').max(4000).nullable() }),
+
+  'companies.list': none,
+  'companies.write': z.object({ company: title(120), posting, seniority, interviewOn: day.nullable() }),
+  'companies.tick': z.object({ id: rowId, task: z.string().regex(/^\d{1,2}\.\d$/), on: z.boolean() }),
+  'companies.reschedule': z.object({ id: rowId, interviewOn: day.nullable() }),
+  'companies.remove': rowId,
+
+  'resumes.list': none,
+  'resumes.read': none,
+  'resumes.save': z.object({ id: rowId.optional(), name: title(120), text: z.string().trim().min(100, 'Paste the whole resume.').max(40_000) }),
+  'resumes.remove': rowId,
+  'resumes.matches': none,
+  'resumes.match': z.object({ resume: rowId, posting }),
+  'resumes.removeMatch': rowId,
+  'applications.stats': none,
+
+  'posts.list': none,
+  'posts.learned': day,
+  'posts.write': z.object({ wishes: text(2000), since: day, picture: z.enum(['card', 'drawing', 'none']), keep: text(POST_LENGTH) }),
+  'posts.save': z.object({ id: rowId.optional(), text: text(POST_LENGTH), wishes: text(2000), picture: picture.nullable() }),
+  'posts.remove': rowId,
+  'posts.addShot': z.object({ id: rowId, data: imageData }),
+  'posts.removeShot': z.object({ id: rowId, name: text(100) }),
+  'posts.shot': z.object({ id: rowId, name: text(100) }),
+  'posts.copyPicture': imageData,
+  'posts.openFolder': z.object({ id: rowId, picture: imageData.nullable() }),
+  'posts.share': z.object({ id: rowId, picture: imageData.nullable() }),
+  'posts.shared': z.object({ id: rowId, on: z.boolean() }),
 } as const satisfies Record<string, z.ZodType>;
 
 export interface PlacementQuestion { area: string; question: QuizQuestion }
@@ -358,8 +447,75 @@ export interface Results {
   'chat.send': { chat: string; message: ChatMessage };
   'chat.stop': void;
   'problems.write': { added: string[]; refused: number };
-  'problems.stop': void;
+  'work.stop': void;
   'problems.remove': void;
+
+  'interviews.list': InterviewSummary[];
+  'interviews.get': Interview;
+  'interviews.start': number;
+  'interviews.answer': void;
+  'interviews.reply': void;
+  'interviews.end': void;
+  'interviews.score': void;
+  'interviews.remove': void;
+  'interviews.designs': QuestionMeta[];
+  'interviews.board': Workflow;
+  'interviews.saveBoard': void;
+
+  'readiness.get': Readiness[];
+
+  'mistakes.list': Mistake[];
+  'mistakes.add': number;
+  'mistakes.rate': void;
+  'mistakes.note': void;
+  'mistakes.remove': void;
+
+  'takeHomes.library': QuestionMeta[];
+  'takeHomes.list': TakeHomeSummary[];
+  'takeHomes.get': TakeHome;
+  'takeHomes.start': number;
+  'takeHomes.open': { editor: string | null; dir: string };
+  'takeHomes.handIn': void;
+  'takeHomes.review': void;
+  'takeHomes.remove': void;
+
+  'sheets.get': Sheet[];
+  'sheets.write': void;
+  'sheets.reset': void;
+  'sheets.savePdf': string | null;
+
+  'projects.list': Project[];
+  'projects.start': void;
+  'projects.link': void;
+  'projects.tick': void;
+
+  'companies.list': CompanyPlan[];
+  'companies.write': number;
+  'companies.tick': void;
+  'companies.reschedule': void;
+  'companies.remove': void;
+
+  'resumes.list': Resume[];
+  'resumes.read': { name: string; text: string } | null;
+  'resumes.save': number;
+  'resumes.remove': void;
+  'resumes.matches': ResumeMatch[];
+  'resumes.match': number;
+  'resumes.removeMatch': void;
+  'applications.stats': ApplicationStats;
+
+  'posts.list': Post[];
+  'posts.learned': { day: Day; text: string }[];
+  'posts.write': { text: string; picture: PostPicture | null };
+  'posts.save': number;
+  'posts.remove': void;
+  'posts.addShot': void;
+  'posts.removeShot': void;
+  'posts.shot': string;
+  'posts.copyPicture': void;
+  'posts.openFolder': void;
+  'posts.share': void;
+  'posts.shared': void;
 }
 
 export type Method = keyof typeof API;

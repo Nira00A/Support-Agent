@@ -1,0 +1,503 @@
+[
+  {
+    "role": "applied-ai-engineer",
+    "title": "A support chatbot people could really use",
+    "pitch": "A chatbot that answers from a real set of documents, shows where each answer came from, says so when it does not know, and has numbers to prove it.",
+    "proves": [
+      "You can take a model from a prompt to a running service",
+      "You measure quality before and after every change",
+      "You know what an answer costs"
+    ],
+    "resume": "Built and deployed a cited RAG chatbot over [number] documents. Raised answer accuracy from [x]% to [y]% on a [n]-question test set, at [cost] per answer and [time] to the first word.",
+    "lessons": [
+      "phases/19-capstone-projects/08-production-rag-chatbot",
+      "phases/19-capstone-projects/07-end-to-end-fine-tuning-pipeline"
+    ],
+    "milestones": [
+      {
+        "id": "scope",
+        "title": "Pick the documents and write the questions",
+        "what": "Choose a public set of 200 or more pages you care about, such as the manual of a tool you use. Write 50 questions with the right answer and the page it is on. Ten of them must have no answer in the documents.",
+        "done": "questions.jsonl is in the repository and someone else agrees with 10 answers picked at random.",
+        "hours": 4,
+        "lessons": [
+          "phases/11-llm-engineering/10-evaluation",
+          "phases/14-agent-engineering/47-outcomes-before-output"
+        ]
+      },
+      {
+        "id": "baseline",
+        "title": "The smallest version that answers",
+        "what": "Split the documents, embed them, find the five closest pieces and answer from them. No framework yet.",
+        "done": "One command answers a question, and the baseline score on all 50 questions is in the README.",
+        "hours": 6,
+        "lessons": [
+          "phases/11-llm-engineering/06-rag",
+          "phases/11-llm-engineering/04-embeddings"
+        ]
+      },
+      {
+        "id": "retrieval",
+        "title": "Make it find the right page",
+        "what": "Try other ways to split, add keyword search next to embeddings, then a reranker. Change one thing at a time.",
+        "done": "A table shows recall at 5 for at least four setups, and you can say why the winner won.",
+        "hours": 8,
+        "lessons": [
+          "phases/19-capstone-projects/65-hybrid-retrieval-bm25-dense",
+          "phases/19-capstone-projects/66-reranker-cross-encoder",
+          "phases/19-capstone-projects/68-rag-eval-precision-recall"
+        ]
+      },
+      {
+        "id": "answers",
+        "title": "Answers with sources, and an honest no",
+        "what": "Return structured answers with citations. Refuse when the documents do not cover the question, and block instructions hidden in the documents.",
+        "done": "Every answer links to its page. The ten unanswerable questions are refused at least nine times.",
+        "hours": 6,
+        "lessons": [
+          "phases/11-llm-engineering/03-structured-outputs",
+          "phases/11-llm-engineering/12-guardrails"
+        ]
+      },
+      {
+        "id": "service",
+        "title": "Put it online",
+        "what": "A streaming API, a simple chat page, a cache, a limit per visitor, and a log of every request with its cost and time.",
+        "done": "A stranger can use the link. You can show the slowest request of the day and what it cost.",
+        "hours": 8,
+        "lessons": [
+          "phases/11-llm-engineering/13-production-app",
+          "phases/11-llm-engineering/11-caching-cost",
+          "phases/17-infrastructure-and-production/13-llm-observability"
+        ]
+      },
+      {
+        "id": "tell",
+        "title": "Tell the story",
+        "what": "A README that opens with the result, a two-minute recording, and a page about the three decisions that mattered and one that you got wrong.",
+        "done": "Someone who never saw it can say what it does and how good it is after one minute.",
+        "hours": 3,
+        "lessons": [
+          "phases/17-infrastructure-and-production/29-model-demo-interfaces"
+        ]
+      }
+    ]
+  },
+  {
+    "role": "agentic-ai-engineer",
+    "title": "An agent that fixes issues and proves it",
+    "pitch": "A coding agent that takes an issue from a repository, works in a sandbox, runs the tests, and hands over a change with the evidence.",
+    "proves": [
+      "You understand the agent loop well enough to write one",
+      "You can keep an agent inside limits",
+      "You judge agents by finished tasks, not by demos"
+    ],
+    "resume": "Built a coding agent that resolved [x] of [n] real issues without help, in a sandbox with a [cost] budget for each task. Added checks that caught [y]% of its wrong fixes.",
+    "lessons": [
+      "phases/19-capstone-projects/01-terminal-native-coding-agent",
+      "phases/19-capstone-projects/10-multi-agent-software-team"
+    ],
+    "milestones": [
+      {
+        "id": "tasks",
+        "title": "Collect tasks it can be judged on",
+        "what": "Take 20 closed issues from small open-source projects you may copy, each with a test that fails before the fix and passes after it.",
+        "done": "A script resets any task to its starting point and says pass or fail without you looking.",
+        "hours": 6,
+        "lessons": [
+          "phases/14-agent-engineering/19-benchmarks-swebench-gaia",
+          "phases/19-capstone-projects/27-eval-harness-fixture-tasks"
+        ]
+      },
+      {
+        "id": "loop",
+        "title": "The loop and four tools",
+        "what": "Read a file, search, edit, run a command. The model picks, you run, the result goes back. Write it without a framework.",
+        "done": "It solves the easiest three tasks, and each run is saved step by step.",
+        "hours": 8,
+        "lessons": [
+          "phases/14-agent-engineering/01-the-agent-loop",
+          "phases/13-tools-and-protocols/05-tool-schema-design",
+          "phases/19-capstone-projects/20-agent-harness-loop-contract"
+        ]
+      },
+      {
+        "id": "limits",
+        "title": "A sandbox and a budget",
+        "what": "Run commands in a container without network, with a list of what is allowed. Stop at a number of steps and a sum of money.",
+        "done": "A task that tries to delete files or read a secret is stopped, and a test proves it.",
+        "hours": 6,
+        "lessons": [
+          "phases/19-capstone-projects/26-sandbox-runner-denylist",
+          "phases/15-autonomous-systems/13-cost-governors",
+          "phases/14-agent-engineering/27-prompt-injection-defense"
+        ]
+      },
+      {
+        "id": "checks",
+        "title": "It has to prove its work",
+        "what": "Before it may say that it is done, the tests must pass and the change must stay inside the files it announced. Add a second pass that reviews the change.",
+        "done": "The share of tasks it claims to have solved but did not is in the README, before and after.",
+        "hours": 7,
+        "lessons": [
+          "phases/14-agent-engineering/38-verification-gates",
+          "phases/14-agent-engineering/39-reviewer-agent"
+        ]
+      },
+      {
+        "id": "measure",
+        "title": "Find out why it fails",
+        "what": "Trace every run. Sort the failures into groups and fix the largest group, twice.",
+        "done": "A table shows the solved share, cost and steps for three versions of the agent.",
+        "hours": 7,
+        "lessons": [
+          "phases/14-agent-engineering/26-failure-modes-agentic",
+          "phases/19-capstone-projects/28-observability-otel-traces",
+          "phases/14-agent-engineering/30-eval-driven-agent-development"
+        ]
+      },
+      {
+        "id": "tell",
+        "title": "Show one run from start to end",
+        "what": "Record one issue being fixed. Write down one task it still cannot do, and why.",
+        "done": "The recording, the numbers and the honest failure are at the top of the README.",
+        "hours": 3,
+        "lessons": [
+          "phases/14-agent-engineering/40-multi-session-handoff"
+        ]
+      }
+    ]
+  },
+  {
+    "role": "ai-evaluation-reliability-engineer",
+    "title": "A test bench that stops bad releases",
+    "pitch": "An evaluation service for a language model feature: datasets, graders you can trust, a dashboard, and a gate in the pipeline that blocks a worse version.",
+    "proves": [
+      "You can tell a real change from noise",
+      "You know when a model may judge another model",
+      "You connect quality to releases"
+    ],
+    "resume": "Built an evaluation gate that scores every change on [n] cases. Its model grader agrees with people [x]% of the time, and it blocked [y] planted regressions out of [z].",
+    "lessons": [
+      "phases/19-capstone-projects/11-llm-observability-dashboard",
+      "phases/19-capstone-projects/15-constitutional-safety-harness"
+    ],
+    "milestones": [
+      {
+        "id": "target",
+        "title": "Choose what to protect",
+        "what": "Take one feature, such as summarising or extracting fields, and write down what good, bad and dangerous mean for it.",
+        "done": "Two people grade the same 30 outputs with your rules and agree at least 24 times.",
+        "hours": 4,
+        "lessons": [
+          "phases/14-agent-engineering/52-design-success-metrics",
+          "phases/11-llm-engineering/10-evaluation"
+        ]
+      },
+      {
+        "id": "data",
+        "title": "A dataset with a reason for each case",
+        "what": "Write 150 cases: normal ones, rare ones and attacks. Tag each one with what it tests.",
+        "done": "Each tag has at least ten cases, and a note says where the cases came from and what is missing.",
+        "hours": 6,
+        "lessons": [
+          "phases/19-capstone-projects/70-task-spec-format",
+          "phases/18-ethics-safety-alignment/26-model-system-dataset-cards"
+        ]
+      },
+      {
+        "id": "graders",
+        "title": "Graders you have checked",
+        "what": "Use code where the answer can be checked, and a model as judge only where it cannot. Compare the judge with your own grades.",
+        "done": "The README shows how often the judge agrees with you, and which kind of case it gets wrong.",
+        "hours": 7,
+        "lessons": [
+          "phases/19-capstone-projects/71-classical-metrics",
+          "phases/19-capstone-projects/41-eval-pipeline"
+        ]
+      },
+      {
+        "id": "noise",
+        "title": "Real change or luck?",
+        "what": "Run the same version five times. Work out how large a difference must be before you believe it.",
+        "done": "Every comparison shows a range, and you can explain the smallest change that you can detect.",
+        "hours": 5,
+        "lessons": [
+          "phases/17-infrastructure-and-production/21-ab-testing-llm-features",
+          "phases/19-capstone-projects/73-perplexity-calibration"
+        ]
+      },
+      {
+        "id": "gate",
+        "title": "Put it in the pipeline",
+        "what": "Run the bench on every pull request. Block a worse version, and say which cases got worse.",
+        "done": "You planted five regressions and the README shows which ones it caught.",
+        "hours": 6,
+        "lessons": [
+          "phases/17-infrastructure-and-production/20-shadow-canary-progressive",
+          "phases/19-capstone-projects/75-end-to-end-eval-runner"
+        ]
+      },
+      {
+        "id": "dashboard",
+        "title": "Watch the live system",
+        "what": "Trace requests, sample them for grading, and raise an alarm when quality drops.",
+        "done": "A chart shows the drop you caused on purpose, and the time until the alarm.",
+        "hours": 8,
+        "lessons": [
+          "phases/17-infrastructure-and-production/13-llm-observability",
+          "phases/14-agent-engineering/23-otel-genai-conventions",
+          "phases/17-infrastructure-and-production/23-sre-for-ai"
+        ]
+      }
+    ]
+  },
+  {
+    "role": "ai-data-engineer",
+    "title": "Search over everything a team has written",
+    "pitch": "A pipeline that turns code, PDFs and pages into an index that stays fresh, keeps permissions, and is measured.",
+    "proves": [
+      "You can build a pipeline that survives being run twice",
+      "You treat retrieval quality as a number",
+      "You handle messy documents"
+    ],
+    "resume": "Built an indexing pipeline for [n] documents in [k] formats, updated within [time] of a change. Reached [x]% recall at 10 on a labelled set of [m] searches.",
+    "lessons": [
+      "phases/19-capstone-projects/02-rag-over-codebase",
+      "phases/19-capstone-projects/04-multimodal-document-qa"
+    ],
+    "milestones": [
+      {
+        "id": "sources",
+        "title": "Three sources and a labelled set",
+        "what": "Pick a code repository, a folder of PDFs and a website that allows it. Write 60 searches and mark the right results.",
+        "done": "The searches and their right results are in the repository, with at least 15 for each source.",
+        "hours": 5,
+        "lessons": [
+          "phases/11-llm-engineering/07-advanced-rag",
+          "phases/19-capstone-projects/64-chunking-strategies-advanced"
+        ]
+      },
+      {
+        "id": "ingest",
+        "title": "Read each format properly",
+        "what": "Keep tables as tables, code as functions, and the page or line where each piece came from.",
+        "done": "For 20 pieces picked at random, the source link opens the right place.",
+        "hours": 8,
+        "lessons": [
+          "phases/12-multimodal-ai/22-document-diagram-understanding",
+          "phases/19-capstone-projects/42-large-corpus-downloader"
+        ]
+      },
+      {
+        "id": "again",
+        "title": "Run it twice",
+        "what": "Only changed documents are processed. Deleted ones disappear. A crash in the middle can be continued.",
+        "done": "A test stops the run halfway, starts it again, and compares the index with a clean one.",
+        "hours": 7,
+        "lessons": [
+          "phases/15-autonomous-systems/12-durable-execution",
+          "phases/17-infrastructure-and-production/15-batch-apis"
+        ]
+      },
+      {
+        "id": "search",
+        "title": "Search that is measured",
+        "what": "Keywords and embeddings together, then a reranker. Compare them on the labelled set.",
+        "done": "A table shows recall and time for each setup and each source.",
+        "hours": 7,
+        "lessons": [
+          "phases/19-capstone-projects/65-hybrid-retrieval-bm25-dense",
+          "phases/19-capstone-projects/66-reranker-cross-encoder",
+          "phases/19-capstone-projects/68-rag-eval-precision-recall"
+        ]
+      },
+      {
+        "id": "rights",
+        "title": "Who may see what",
+        "what": "Each piece carries its permissions, and the search filters by them before ranking. Find and hide personal data.",
+        "done": "A test user never gets a piece from a folder they cannot open, checked over all searches.",
+        "hours": 5,
+        "lessons": [
+          "phases/17-infrastructure-and-production/25-security-secrets-audit",
+          "phases/18-ethics-safety-alignment/27-data-provenance-training-governance"
+        ]
+      },
+      {
+        "id": "tell",
+        "title": "Show its health",
+        "what": "A page with the number of documents, the age of the oldest one, failures and cost. Then the README.",
+        "done": "You can answer \"is the index fine?\" by looking at one page.",
+        "hours": 4,
+        "lessons": [
+          "phases/17-infrastructure-and-production/27-finops-llms",
+          "phases/17-infrastructure-and-production/13-llm-observability"
+        ]
+      }
+    ]
+  },
+  {
+    "role": "forward-deployed-ai-engineer",
+    "title": "Solve one real customer's problem",
+    "pitch": "Find a person or a small business with a repetitive problem, build a tool for it, put it in their hands, and report what changed.",
+    "proves": [
+      "You find the real problem behind the request",
+      "You ship into messy surroundings",
+      "You can show the value in the customer's own numbers"
+    ],
+    "resume": "Built and handed over an AI tool for [customer] that cut [task] from [x] to [y] minutes. Used [n] times a week after the pilot.",
+    "lessons": [
+      "phases/19-capstone-projects/06-devops-troubleshooting-agent",
+      "phases/19-capstone-projects/09-code-migration-agent"
+    ],
+    "milestones": [
+      {
+        "id": "watch",
+        "title": "Watch the work",
+        "what": "Find someone who does the same thing every week: a club, a shop, a school, a friend's team. Watch them do it once and write down every step and its time.",
+        "done": "They read your page about how the work goes today and say that it is right.",
+        "hours": 5,
+        "lessons": [
+          "phases/14-agent-engineering/48-discover-the-real-workflow",
+          "phases/14-agent-engineering/43-frame-the-task-before-code"
+        ]
+      },
+      {
+        "id": "agree",
+        "title": "Agree on what success is",
+        "what": "One page: the problem, what you will build, what you will not, how you will both know that it worked, and what data you may use.",
+        "done": "They agreed to the page, and it holds a number that you can measure.",
+        "hours": 3,
+        "lessons": [
+          "phases/14-agent-engineering/52-design-success-metrics",
+          "phases/14-agent-engineering/49-map-assumptions-and-risk"
+        ]
+      },
+      {
+        "id": "slice",
+        "title": "The smallest useful piece",
+        "what": "Build the part that removes the most work. A person approves every result that leaves the tool.",
+        "done": "They used it on their own data, while you watched and did not help.",
+        "hours": 9,
+        "lessons": [
+          "phases/14-agent-engineering/50-choose-the-smallest-testable-slice",
+          "phases/15-autonomous-systems/15-propose-then-commit",
+          "phases/11-llm-engineering/09-function-calling"
+        ]
+      },
+      {
+        "id": "safe",
+        "title": "Make it safe to leave alone",
+        "what": "Handle bad input, a slow or missing model, private data and a spending limit. Write what to do when it breaks.",
+        "done": "You unplugged the model and sent it a broken file. Both times it said clearly what was wrong.",
+        "hours": 6,
+        "lessons": [
+          "phases/11-llm-engineering/12-guardrails",
+          "phases/17-infrastructure-and-production/25-security-secrets-audit",
+          "phases/17-infrastructure-and-production/24-chaos-engineering-llm"
+        ]
+      },
+      {
+        "id": "pilot",
+        "title": "Two weeks of real use",
+        "what": "Let them use it. Count uses, corrections and time saved. Talk twice a week and change what gets in their way.",
+        "done": "You have two weeks of numbers and a list of what you changed because of them.",
+        "hours": 8,
+        "lessons": [
+          "phases/14-agent-engineering/53-prototype-pilot-or-production",
+          "phases/14-agent-engineering/54-build-the-feedback-ratchet"
+        ]
+      },
+      {
+        "id": "handover",
+        "title": "Hand it over and write the case",
+        "what": "A guide they can follow without you, and a one-page case: before, what you built, after, and what you would do next.",
+        "done": "They ran it for a week without asking you anything, and allowed you to publish the case.",
+        "hours": 4,
+        "lessons": [
+          "phases/14-agent-engineering/51-write-specifications-that-preserve-judgment"
+        ]
+      }
+    ]
+  },
+  {
+    "role": "ai-developer-relations-engineer",
+    "title": "A tool developers use, and the lesson that gets them there",
+    "pitch": "Publish an MCP server that solves a small real problem, then teach it so well that a stranger succeeds in ten minutes.",
+    "proves": [
+      "You ship code that others run",
+      "You can explain a hard idea simply",
+      "You learn from the people who get stuck"
+    ],
+    "resume": "Published an MCP server and tutorial used by [n] developers. Cut the time to a first working call from [x] to [y] minutes after watching [k] people try it.",
+    "lessons": [
+      "phases/19-capstone-projects/13-mcp-server-with-registry",
+      "phases/19-capstone-projects/17-personal-ai-tutor"
+    ],
+    "milestones": [
+      {
+        "id": "idea",
+        "title": "Find a need",
+        "what": "Read the questions in two developer communities. Pick a small problem that comes up at least five times.",
+        "done": "You can link to five people who asked for it.",
+        "hours": 3,
+        "lessons": [
+          "phases/14-agent-engineering/48-discover-the-real-workflow"
+        ]
+      },
+      {
+        "id": "server",
+        "title": "Build the server",
+        "what": "Two to five tools with clear names, helpful errors and tests. Check it with two different clients.",
+        "done": "A model picks the right tool in 18 of 20 requests that you wrote before building it.",
+        "hours": 8,
+        "lessons": [
+          "phases/13-tools-and-protocols/07-building-an-mcp-server",
+          "phases/13-tools-and-protocols/28-mcp-tool-contracts-and-content",
+          "phases/13-tools-and-protocols/05-tool-schema-design"
+        ]
+      },
+      {
+        "id": "publish",
+        "title": "Make it easy to install",
+        "what": "One command to install, a licence, versions, and a note about what it can access.",
+        "done": "It works on a clean computer by following only the README.",
+        "hours": 5,
+        "lessons": [
+          "phases/13-tools-and-protocols/30-mcp-registry-supply-chain-and-drift",
+          "phases/13-tools-and-protocols/15-mcp-security-tool-poisoning"
+        ]
+      },
+      {
+        "id": "teach",
+        "title": "Write the ten-minute tutorial",
+        "what": "Start from the result, then the shortest way to it. Every code block runs when it is copied.",
+        "done": "A script runs every code block of the tutorial.",
+        "hours": 6,
+        "lessons": [
+          "phases/13-tools-and-protocols/10-mcp-resources-and-prompts"
+        ]
+      },
+      {
+        "id": "people",
+        "title": "Watch three people try it",
+        "what": "Say nothing while they follow it. Write down each place where they stop, and fix it.",
+        "done": "The time to a first working call is in the README, for the first and the last person.",
+        "hours": 4,
+        "lessons": [
+          "phases/14-agent-engineering/54-build-the-feedback-ratchet"
+        ]
+      },
+      {
+        "id": "talk",
+        "title": "Give the talk",
+        "what": "A five-minute demo that works without a network, a recording, and answers to the first ten questions or issues.",
+        "done": "The recording is public, and every question has an answer.",
+        "hours": 5,
+        "lessons": [
+          "phases/17-infrastructure-and-production/29-model-demo-interfaces"
+        ]
+      }
+    ]
+  }
+]

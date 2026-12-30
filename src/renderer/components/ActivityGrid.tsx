@@ -9,7 +9,7 @@ const WEEKS = 53;
 const NAMES = {
   'lesson-read': 'Read', 'lesson-completed': 'Completed level', 'quiz-passed': 'Passed', 'question-answered': 'Answered', 'daily-question': 'Question of the day',
   'daily-log': 'Wrote', 'exercise-passed': 'Solved exercise', 'application-sent': 'Applied to',
-  'note-written': 'Wrote a note:', 'leetcode-solved': 'LeetCode:', 'leetcode-reviewed': 'Reviewed LeetCode:', 'video-watched': 'Watched', 'hackathon-step': 'Hackathon:',
+  'note-written': 'Wrote a note:', 'leetcode-solved': 'LeetCode:', 'leetcode-reviewed': 'Reviewed LeetCode:', 'video-watched': 'Watched', 'hackathon-step': 'Hackathon:', 'interview-done': 'Interview:', 'take-home-done': 'Handed in', 'milestone-done': 'Milestone:', 'mistake-fixed': 'Fixed', 'post-shared': 'Shared',
 } as const;
 
 export function ActivityGrid({ today }: { today: Day }) {

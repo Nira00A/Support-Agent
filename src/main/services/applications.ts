@@ -1,4 +1,5 @@
-import { addDays, localDay, type Day } from '../../shared/dates.ts';
+import type { ApplicationStats, ReplyRow } from '../../shared/career.ts';
+import { addDays, daysBetween, localDay, weekday, type Day } from '../../shared/dates.ts';
 import {
   APPLICATION_STATUSES, type Application, type ApplicationInput, type ApplicationStatus, type ImportResult, type Platform, type TodayView,
 } from '../../shared/types.ts';
@@ -12,7 +13,7 @@ const QUIET_SHOWN = 5;
 const SENT: ReadonlySet<ApplicationStatus> = new Set(['applied', 'assessment', 'interview', 'offer', 'rejected', 'withdrawn']);
 
 const COLUMNS = `id, platform_id AS platformId, company, role, status, applied_on AS appliedOn, location, link, contact,
-  next_step AS nextStep, next_step_on AS nextStepOn, notes, updated_on AS updatedOn`;
+  next_step AS nextStep, next_step_on AS nextStepOn, notes, resume_id AS resumeId, updated_on AS updatedOn`;
 
 const EXPORT_HEADER = ['Site', 'Company', 'Role', 'Status', 'Applied on', 'Next step', 'Next step on', 'Location', 'Link', 'Contact', 'Notes'];
 
@@ -97,13 +98,16 @@ export class Applications {
     ];
     return this.#db.tx(() => {
       let id = input.id;
+      const before = id ? this.#db.get<{ resume_id: number | null; reached: string; replied_on: Day | null }>('SELECT resume_id, reached, replied_on FROM applications WHERE id = ?', id) : undefined;
+      const past = pastOf(input.status, before, today);
+      const resume = input.resumeId === undefined ? before?.resume_id ?? null : input.resumeId;
       if (id) {
         const result = this.#db.run(`UPDATE applications SET platform_id = ?, company = ?, role = ?, status = ?, applied_on = ?, location = ?, link = ?,
-          contact = ?, next_step = ?, next_step_on = ?, notes = ?, updated_on = ? WHERE id = ?`, ...values, id);
+          contact = ?, next_step = ?, next_step_on = ?, notes = ?, updated_on = ?, resume_id = ?, reached = ?, replied_on = ? WHERE id = ?`, ...values, resume, past.reached, past.repliedOn, id);
         if (Number(result.changes) === 0) throw new Error('That application no longer exists.');
       } else {
         id = Number(this.#db.run(`INSERT INTO applications (platform_id, company, role, status, applied_on, location, link, contact,
-          next_step, next_step_on, notes, updated_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ...values).lastInsertRowid);
+          next_step, next_step_on, notes, updated_on, resume_id, reached, replied_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ...values, resume, past.reached, past.repliedOn).lastInsertRowid);
       }
       this.#recordSent(id, input.status, company, input.role, appliedOn);
       return id;
@@ -124,6 +128,29 @@ export class Applications {
       .slice(0, QUIET_SHOWN)
       .map(({ a, due }) => ({ id: a.id, company: a.company, text: 'No news for 10 days. Send a follow-up.', day: due, overdue: false }));
     return [...planned, ...quiet];
+  }
+
+  // ---------- Statistics ----------
+
+  /** What was sent and what came back. A reply means that they moved the application on. */
+  stats(): ApplicationStats {
+    const rows = this.#db.all<{ platform_id: number; resume_id: number | null; status: ApplicationStatus; reached: string; applied_on: Day | null; replied_on: Day | null }>('SELECT platform_id, resume_id, status, reached, applied_on, replied_on FROM applications WHERE reached <> \'\'');
+    const count = (list: typeof rows) => ({
+      sent: list.length, replied: list.filter((r) => r.reached !== 'applied').length,
+      interviews: list.filter((r) => r.reached === 'interview' || r.reached === 'offer').length, offers: list.filter((r) => r.reached === 'offer').length,
+    });
+    const group = (names: { id: number; name: string }[], of: (r: (typeof rows)[number]) => number | null): ReplyRow[] => names
+      .map((n) => ({ ...n, ...count(rows.filter((r) => of(r) === n.id)) })).filter((n) => n.sent > 0)
+      .sort((a, b) => b.replied / b.sent - a.replied / a.sent || b.sent - a.sent);
+    const waits = rows.flatMap((r) => (r.reached !== 'applied' && r.applied_on && r.replied_on && r.replied_on >= r.applied_on ? [daysBetween(r.applied_on, r.replied_on)] : [])).sort((a, b) => a - b);
+    const today = localDay(this.#now());
+    const thisWeek = addDays(today, -((weekday(today) + 6) % 7));
+    return {
+      ...count(rows), rejected: rows.filter((r) => r.status === 'rejected').length, waiting: rows.filter((r) => r.status === 'applied').length,
+      daysToReply: waits.length ? waits[Math.floor((waits.length - 1) / 2)]! : null,
+      sites: group(this.platforms(), (r) => r.platform_id), resumes: group(this.#db.all('SELECT id, name FROM resumes ORDER BY id'), (r) => r.resume_id),
+      weeks: Array.from({ length: 12 }, (_, i) => { const start = addDays(thisWeek, (i - 11) * 7); return { start, sent: rows.filter((r) => r.applied_on && r.applied_on >= start && r.applied_on < addDays(start, 7)).length }; }),
+    };
   }
 
   // ---------- CSV ----------
@@ -178,6 +205,15 @@ export class Applications {
     if (this.#db.get('SELECT 1 FROM events WHERE kind = ? AND ref = ?', 'application-sent', ref)) return;
     this.#activity.record('application-sent', ref, role ? `${company}, ${role}` : company, appliedOn);
   }
+}
+
+/** How far an application came, which a rejection does not take back, and when they first answered. */
+function pastOf(status: ApplicationStatus, before: { reached: string; replied_on: Day | null } | undefined, today: Day): { reached: string; repliedOn: Day | null } {
+  if (status === 'saved') return { reached: '', repliedOn: null };
+  if (status === 'applied') return { reached: status, repliedOn: null };
+  if (status === 'withdrawn') return { reached: before?.reached || 'applied', repliedOn: before?.replied_on ?? null };
+  // One that is added with an answer already in it was answered on a day nobody wrote down.
+  return { reached: status === 'rejected' ? before?.reached || 'applied' : status, repliedOn: before ? before.replied_on ?? today : null };
 }
 
 const slug = (text: string) => text.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

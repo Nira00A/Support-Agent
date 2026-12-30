@@ -49,7 +49,8 @@ const ICONS = {
   bell: 'M6 9a6 6 0 1 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20 20l-4-4', theme: 'M20 14A8.5 8.5 0 0 1 10 4a8 8 0 1 0 10 10z',
   note: 'M5 4h10l4 4v12H5zM14 4v5h5M8 13h8M8 16h5', play: 'M8 5v14l11-7z', refresh: 'M20 5v5h-5M4 19v-5h5M19 10a7.5 7.5 0 0 0-13-3M5 14a7.5 7.5 0 0 0 13 3', send: 'M12 19V5M6 11l6-6 6 6', stop: 'M7 7h10v10H7z',
   side: 'M4 5h16v14H4zM15 5v14', shrink: 'M4 5h16v14H4zM12 12h8v7h-8z',
-  chats: 'M4 5h16v11H9l-5 4z', out: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6', trash: 'M5 7h14M10 4h4M7 7l1 13h8l1-13', clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 8v4l3 2',
+  chats: 'M4 5h16v11H9l-5 4z', out: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6', trash: 'M5 7h14M10 4h4M7 7l1 13h8l1-13', talk: 'M4 5h16v11h-7l-4 4v-4H4zM8 9h8M8 12h5', target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 12h.01', page: 'M6 3h9l4 4v14H6zM9 11h7M9 15h7M9 7h3', image: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9.5h.01', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', folder: 'M3 6h6l2 2h10v11H3z', flag: 'M6 21V4M6 5h11l-2 4 2 4H6',
+  clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 8v4l3 2',
 } as const;
 export type IconName = keyof typeof ICONS;
 export const Icon = ({ name, size = 16 }: { name: IconName; size?: number }) => <svg className="icon" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} /></svg>;

@@ -90,6 +90,8 @@ export function useRoute(): { screen: string; id: string } {
   const [, screen = '', id = ''] = hash.match(/^#\/([a-z-]*)\/?(.*)$/) ?? [];
   return { screen: screen || 'today', id: decodeURIComponent(id) };
 }
+/** Opens what an agent finished, unless the owner has gone somewhere else meanwhile. Then it only says so. */
+export const arrive = (from: string, to: string, ready: string) => { if (location.hash.slice(2).split('/')[0] === from) go(to); else toast(ready); };
 export const go = (path: string) => { location.hash = `#/${path}`; };
 /** Changes a tab without adding a step to go back through. */
 export const swap = (path: string) => { if (location.hash !== `#/${path}`) { replacing = true; location.replace(`#/${path}`); } };
@@ -98,6 +100,8 @@ export const goBack = (parent = 'today') => { if (place > 0) history.back(); els
 const kept = new Map<string, unknown>();
 /** Leaves something for the next page to start with. */
 export const keep = (name: string, value: unknown) => { kept.set(name, value); };
+/** Opens Practice on one topic the next time it is shown. */
+export const practiseTopic = (topic: string) => { keep('q-find', { query: '', topic, unsolved: false }); keep('q-page', 0); };
 /** State that is still there when the owner comes back to the page. */
 export function useKept<T>(name: string, initial: T): [T, (value: T) => void] {
   const [value, setValue] = useState<T>(() => (kept.has(name) ? kept.get(name) as T : initial));

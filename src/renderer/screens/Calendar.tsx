@@ -7,7 +7,7 @@ import { go, plural, useAction, useCall, useKept } from '../lib.ts';
 
 const COLORS = ['blue', 'green', 'orange', 'red', 'violet', 'grey'] as const;
 type Color = (typeof COLORS)[number];
-const KINDS = { event: 'Event', hackathon: 'Hackathon', interview: 'Interview', step: 'Job step', stage: 'Roadmap stage', course: 'Course' } as const;
+const KINDS = { event: 'Event', hackathon: 'Hackathon', interview: 'Interview', step: 'Job step', stage: 'Roadmap stage', course: 'Course', company: 'Company interview', 'take-home': 'Take-home' } as const;
 type Draft = Omit<OwnEvent, 'id'> & { id?: number };
 interface Bar { item: CalendarItem; from: number; to: number; lane: number; order: number }
 

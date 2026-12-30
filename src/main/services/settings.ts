@@ -27,6 +27,9 @@ export const DEFAULT_SETTINGS: Settings = {
   claudeNotes: true,
   claudeJobs: true,
   agentsTold: [],
+  shareName: '',
+  shareHeadline: '',
+  shareLink: '',
 };
 
 export class SettingsStore {

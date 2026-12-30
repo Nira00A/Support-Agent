@@ -14,6 +14,11 @@ export const POINTS = {
   'leetcode-reviewed': 1,
   'video-watched': 1,
   'hackathon-step': 1,
+  'interview-done': 3,
+  'take-home-done': 4,
+  'milestone-done': 3,
+  'mistake-fixed': 1,
+  'post-shared': 1,
 } as const;
 
 export type EventKind = keyof typeof POINTS;

@@ -13,6 +13,18 @@ const suggestions = ({ screen }: ScreenPlace): string[] => ({
   exercise: ['Give me a hint', 'What should I read first?'],
   leetcode: ['Explain the pattern', 'What should I solve next?'],
   article: ['Why does this matter?', 'How could this come up in an interview?'],
+  mock: ['What should I practise before this?', 'Which round should I do next?'],
+  design: ['How do I structure a design round?', 'Quiz me on capacity estimates'],
+  interview: ['Explain what I got wrong', 'Give me a model answer'],
+  'take-homes': ['What do reviewers look for?', 'How should I plan my time?'],
+  readiness: ['What moves my score fastest?', 'Plan my next 7 days'],
+  companies: ['What should I ask them?', 'What am I weakest at for this job?'],
+  projects: ['Help me plan this milestone', 'How do I explain this project?'],
+  revision: ['Quiz me on this sheet', 'Give me an analogy for this'],
+  mistakes: ['Why do I keep getting these wrong?', 'Quiz me on my weak points'],
+  statistics: ['What do these numbers tell me?', 'How do I get more replies?'],
+  resumes: ['How do I describe my project?', 'Which jobs fit me best?'],
+  posts: ['Give me 5 post ideas from this week', 'What makes a post worth reading?'],
   hackathons: ['Which one fits me best?', 'Plan my next hackathon'],
 }[screen] ?? ['What should I fix first?', 'Plan my week', 'Write 5 hard RAG debugging problems']);
 

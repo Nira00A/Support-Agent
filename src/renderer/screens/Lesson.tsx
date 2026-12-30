@@ -49,6 +49,7 @@ export function Lesson({ id }: { id: string }) {
   return (
     <div className="page lesson">
       <PageHead title={lesson.title} back="roadmap" detail={`${phase?.title}, lesson ${lesson.number}, ${duration(lesson.minutes)}`}>
+        <a className="button" href={`#/revision/${id}`}><Icon name="page" />Revision sheet</a>
         <StarButton kind="lesson" id={id} />
         {progress.completed ? <span className="good"><Icon name="check" />Complete</span> : <label className="check"><input type="checkbox" checked={progress.known} onChange={(e) => known.mutate({ id, known: e.target.checked })} />I already know this</label>}
       </PageHead>

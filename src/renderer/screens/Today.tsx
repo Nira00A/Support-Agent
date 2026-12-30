@@ -10,6 +10,8 @@ import { content, duration, plural, toast, useAction, useCall } from '../lib.ts'
 const LINKS: Record<PlanItem['kind'], string> = { lesson: 'lesson', review: 'question', question: 'question', daily: 'question', leetcode: 'leetcode', 'leetcode-review': 'leetcode' };
 const KINDS: Record<PlanItem['kind'], string> = { lesson: 'Lesson', review: 'Review', question: 'Question', daily: 'Daily', leetcode: 'LeetCode', 'leetcode-review': 'LeetCode review' };
 
+const GROUPS: [string, PlanItem['kind'][]][] = [['Learn', ['lesson']], ['Solve', ['leetcode', 'leetcode-review']], ['Answer', ['review', 'question']]];
+
 export function Today() {
   const { data, error } = useCall('today.get');
   const tick = useAction('today.tick');
@@ -26,6 +28,7 @@ export function Today() {
       <PageHead title="Today" detail={headline(data)}><label className="path-select">Path <PathSelect settings={settings} /></label></PageHead>
       <div className="with-side">
         <div className="stack">
+          <Next data={data} />
           <DailyBanner hideable={false} />
           <section className="card">
             <header className="section-head">
@@ -33,21 +36,24 @@ export function Today() {
               <span className="muted">{left.length === 0 ? 'All done' : `${duration(left.reduce((n, i) => n + i.minutes, 0))} left`}</span>
               <button type="button" className="quiet" onClick={() => replan.mutate(undefined)}>Rebuild</button>
             </header>
+            <Meter value={items.length ? items.filter((i) => i.done).length / items.length : 1} color="green" label="Today's plan" />
             {items.length === 0 && <Empty>Nothing is planned. Everything is finished.</Empty>}
-            <ul className="plan">
-              {items.map((item) => (
+            {GROUPS.map(([name, kinds]) => {
+              const group = items.filter((i) => kinds.includes(i.kind));
+              return group.length > 0 && <div key={name} className="plan-group"><h3>{name}</h3><ul className="plan">{group.map((item) => (
                 <li key={item.kind + item.id} className={item.done ? 'done' : undefined}>
                   <input type="checkbox" checked={item.done} disabled={item.kind !== 'lesson'} aria-label={`${item.title} done`}
                     title={item.kind === 'lesson' ? "Tick when you finish today's share" : 'Ticks itself once you answer'} onChange={(e) => tick.mutate({ id: item.id, done: e.target.checked })} />
                   <a href={`#/${LINKS[item.kind]}/${item.id}`}><span><Inline text={item.title} /></span><span className="muted">{item.kind === 'lesson' && item.core ? `Core for ${role.title}` : KINDS[item.kind]}, {duration(item.minutes)}</span></a>
                 </li>
-              ))}
-            </ul>
+              ))}</ul></div>;
+            })}
             <Journey place={data.place} />
             <Outlook forecast={data.forecast} daysLeft={data.daysLeft} />
             <p className="hint">Each day has the next lesson from the start of your path and one from the core of the role. <a href="#/roadmap">See the whole path</a>.</p>
           </section>
-          <div className="pair"><Deadline /><NewsCard /></div>
+          <div className="trio"><Weak count={data.weakPoints} /><ReadyCard role={role.id} title={role.title} /><Share done={items.some((i) => i.done)} /></div>
+          <div className="pair even"><Deadline /><NewsCard /></div>
           {data.nextSteps.length > 0 && (
             <section className="card">
               <header className="section-head"><h2>Job next steps</h2></header>
@@ -60,6 +66,31 @@ export function Today() {
     </div>
   );
 }
+
+/** The one thing to open now, so the day starts without choosing. */
+function Next({ data }: { data: TodayView }) {
+  const order: PlanItem['kind'][] = ['lesson', 'review', 'leetcode-review', 'leetcode', 'question', 'daily'];
+  const item = data.items.filter((i) => !i.done).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))[0];
+  if (!item && data.items.length === 0) return null;
+  if (!item) return <section className="next-up all-done" aria-label="Next"><div><small>Done for today</small><h2>Every part of the plan is finished</h2><p>Use what is left of the day for a mock interview, or rest.</p></div><a className="button" href="#/mock">Mock interview</a></section>;
+  const summary = item.kind === 'lesson' ? content().lessons.get(item.id)?.summary : undefined;
+  return (
+    <section className="next-up" aria-label="Next">
+      <div><small>{data.items.some((i) => i.done) ? 'Up next' : 'Start here'}, {duration(item.minutes)}</small><h2><Inline text={item.title} /></h2>{summary && <p><Inline text={summary} /></p>}</div>
+      <a className="button primary" href={`#/${LINKS[item.kind]}/${item.id}`}>{item.kind === 'lesson' ? 'Open lesson' : item.kind.startsWith('leetcode') ? 'Open problem' : 'Answer it'}</a>
+    </section>
+  );
+}
+
+const Weak = ({ count }: { count: number }) => <a className="card link-card" href="#/mistakes"><small>Mistakes</small><b>{count ? `${plural(count, 'weak point')} to go over` : 'Nothing to go over'}</b><span className="muted">{count ? 'Say each one from memory first.' : 'What goes wrong comes back here.'}</span></a>;
+
+function ReadyCard({ role, title }: { role: string; title: string }) {
+  const { data } = useCall('readiness.get', role);
+  const mid = data?.find((r) => r.seniority === 'mid');
+  return <a className="card link-card" href="#/readiness"><small>Readiness</small><b>{mid ? `${mid.score} of 100 for mid-level` : 'Counting'}</b><span className="muted">{title}</span><Meter value={(mid?.score ?? 0) / 100} label="Readiness" /></a>;
+}
+
+const Share = ({ done }: { done: boolean }) => <a className="card link-card" href="#/posts"><small>LinkedIn</small><b>{done ? 'Share what you learned today' : 'Share something you learned'}</b><span className="muted">Text and picture written for you.</span></a>;
 
 /** The path as one line, a piece for each group of lessons, as wide as the group is long. */
 function Journey({ place }: { place: TodayView['place'] }) {

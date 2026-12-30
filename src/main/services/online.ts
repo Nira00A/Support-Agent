@@ -1,6 +1,7 @@
 import { addDays, localDay } from '../../shared/dates.ts';
 import type { AppEvent, LeetState, NewsState, SyncState } from '../../shared/types.ts';
 import { Assistant } from './assistant.ts';
+import { Coach } from './coach.ts';
 import type { Agents } from './agents.ts';
 import { AgentError } from './cli.ts';
 import type { Fetcher } from './fetcher.ts';
@@ -27,6 +28,7 @@ export class Online {
   readonly #p: OnlineParts;
   readonly #abort = new AbortController();
   readonly assistant: Assistant;
+  readonly coach: Coach;
   #running: Promise<void> | null = null;
   #newsRunning = false;
 
@@ -34,6 +36,7 @@ export class Online {
     this.#s = services;
     this.#p = parts;
     this.assistant = new Assistant(services, parts.agents, parts.emit);
+    this.coach = new Coach(services, parts.agents);
   }
 
   get signal(): AbortSignal { return this.#abort.signal; }

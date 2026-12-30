@@ -126,6 +126,43 @@ const MIGRATIONS = [
   ALTER TABLE claude_calls ADD COLUMN agent TEXT NOT NULL DEFAULT 'claude';
   INSERT INTO settings SELECT 'agentsTold', '["claude"]' FROM settings WHERE key = 'claudeTold' AND value = 'true';
   `,
+  `
+  CREATE TABLE interviews (
+    id INTEGER PRIMARY KEY, kind TEXT NOT NULL, round TEXT NOT NULL, title TEXT NOT NULL, role TEXT NOT NULL, seniority TEXT NOT NULL, minutes INTEGER NOT NULL,
+    day TEXT NOT NULL, questions TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'running', company TEXT NOT NULL DEFAULT '', board TEXT NOT NULL DEFAULT '', result TEXT
+  ) STRICT;
+  CREATE TABLE interview_turns (
+    id INTEGER PRIMARY KEY, interview_id INTEGER NOT NULL REFERENCES interviews (id) ON DELETE CASCADE, who TEXT NOT NULL, text TEXT NOT NULL, seconds INTEGER NOT NULL DEFAULT 0, question INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX interview_turns_interview ON interview_turns (interview_id);
+
+  CREATE TABLE mistakes (
+    id INTEGER PRIMARY KEY, source TEXT NOT NULL, ref TEXT NOT NULL, title TEXT NOT NULL, topic TEXT NOT NULL, gap TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', added_on TEXT NOT NULL,
+    UNIQUE (source, ref)
+  ) STRICT;
+  INSERT INTO mistakes (source, ref, title, topic, gap, added_on)
+    SELECT 'question', question_id, '', topic, '', substr(at, 1, 10) FROM answers WHERE id IN (SELECT MAX(id) FROM answers GROUP BY question_id) AND rating <> 'solid';
+
+  CREATE TABLE take_homes (
+    id INTEGER PRIMARY KEY, question_id TEXT, title TEXT NOT NULL, brief TEXT NOT NULL, answer TEXT NOT NULL, minutes INTEGER NOT NULL, seniority TEXT NOT NULL,
+    started_at TEXT NOT NULL, handed_at TEXT, result TEXT
+  ) STRICT;
+  CREATE TABLE sheets (lesson_id TEXT PRIMARY KEY, data TEXT NOT NULL) STRICT;
+  CREATE TABLE projects (role TEXT PRIMARY KEY, started_on TEXT, link TEXT NOT NULL DEFAULT '', ticks TEXT NOT NULL DEFAULT '{}') STRICT;
+  CREATE TABLE company_plans (
+    id INTEGER PRIMARY KEY, company TEXT NOT NULL, role TEXT NOT NULL, seniority TEXT NOT NULL, interview_on TEXT, starts_on TEXT NOT NULL, posting TEXT NOT NULL, body TEXT NOT NULL, done TEXT NOT NULL DEFAULT '[]'
+  ) STRICT;
+  CREATE TABLE posts (id INTEGER PRIMARY KEY, day TEXT NOT NULL, text TEXT NOT NULL, wishes TEXT NOT NULL, picture TEXT, shots TEXT NOT NULL DEFAULT '[]', shared_on TEXT) STRICT;
+  CREATE TABLE resumes (id INTEGER PRIMARY KEY, name TEXT NOT NULL, text TEXT NOT NULL, added_on TEXT NOT NULL) STRICT;
+  CREATE TABLE resume_matches (
+    id INTEGER PRIMARY KEY, resume_id INTEGER NOT NULL REFERENCES resumes (id) ON DELETE CASCADE, title TEXT NOT NULL, day TEXT NOT NULL, data TEXT NOT NULL
+  ) STRICT;
+
+  ALTER TABLE applications ADD COLUMN resume_id INTEGER REFERENCES resumes (id) ON DELETE SET NULL;
+  ALTER TABLE applications ADD COLUMN reached TEXT NOT NULL DEFAULT '';
+  ALTER TABLE applications ADD COLUMN replied_on TEXT;
+  UPDATE applications SET reached = CASE WHEN status = 'saved' THEN '' WHEN status IN ('assessment', 'interview', 'offer') THEN status ELSE 'applied' END;
+  `,
 ];
 
 export class DamagedDatabaseError extends Error {}

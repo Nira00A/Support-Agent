@@ -2,19 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { formatDay } from '../../shared/dates.ts';
 import type { SearchHit, TodayView } from '../../shared/types.ts';
 import { call, go, noteRoute, plural, reducedMotion, toast, totalPoints, useAction, useCall, useKey, useTheme } from '../lib.ts';
+import { addressOf, SECTIONS } from '../sections.ts';
 import { Flame, Icon, Moon } from './marks.tsx';
 import { Dialog, Inline, useInk } from './ui.tsx';
-
-const NAV: { label: string; path: string; owns: string[]; menu?: [string, string][] }[] = [
-  { label: 'Today', path: 'today', owns: ['today'] },
-  { label: 'Learn', path: 'roadmap', owns: ['roadmap', 'lesson', 'courses', 'course', 'video', 'my-hackathons', 'notes', 'note'], menu: [['Roadmap', 'roadmap'], ['Courses', 'courses'], ['My hackathons', 'my-hackathons'], ['Notes', 'notes']] },
-  { label: 'My maps', path: 'maps', owns: ['maps', 'map'] },
-  { label: 'Practice', path: 'practice', owns: ['practice', 'question', 'exercise', 'leetcode'], menu: [['Questions', 'practice'], ['LeetCode', 'leetcode'], ['Reviews', 'practice/reviews'], ['Exercises', 'practice/exercises']] },
-  { label: 'Compete', path: 'hackathons', owns: ['hackathons', 'calendar'], menu: [['Hackathons', 'hackathons'], ['Calendar', 'calendar']] },
-  { label: 'News', path: 'news', owns: ['news', 'article'] },
-  { label: 'Jobs', path: 'jobs', owns: ['jobs'] },
-  { label: 'Settings', path: 'settings', owns: ['settings'] },
-];
 
 export function TopBar({ screen, id }: { screen: string; id: string }) {
   const { data: today } = useCall('today.get');
@@ -24,18 +14,18 @@ export function TopBar({ screen, id }: { screen: string; id: string }) {
   const update = useAction('settings.update');
   const nav = useInk(screen);
   useKey((e) => (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k', () => setSearching(true));
-  const here = id && ['practice', 'settings'].includes(screen) ? `${screen}/${id}` : screen;
+  const here = addressOf(screen, id);
 
   return (
     <header className="top">
       <a className="brand" href="#/today"><Moon />Cobalt</a>
       <nav ref={nav} aria-label="Sections" className={closed ? 'menus-closed' : undefined} onMouseLeave={() => setClosed(false)}>
-        {NAV.map((n) => {
+        {SECTIONS.map((n) => {
           const on = n.owns.includes(screen);
           return (
             <div key={n.path} data-on={on}>
               <a href={`#/${n.path}`} aria-current={on ? 'page' : undefined} onClick={() => setClosed(true)}>{n.label}</a>
-              {n.menu && <div className="menu">{n.menu.map(([label, path]) => <a key={path} href={`#/${path}`} aria-current={here === path ? 'page' : undefined} onClick={(e) => { setClosed(true); e.currentTarget.blur(); }}>{label}</a>)}</div>}
+              {n.pages && <div className="menu">{n.pages.map(({ label, path, about }) => <a key={path} href={`#/${path}`} aria-label={label} aria-current={here === path ? 'page' : undefined} onClick={(e) => { setClosed(true); e.currentTarget.blur(); }}><span>{label}</span><small>{about}</small></a>)}</div>}
             </div>
           );
         })}
@@ -51,6 +41,17 @@ export function TopBar({ screen, id }: { screen: string; id: string }) {
       {searching && <Search onClose={() => setSearching(false)} />}
     </header>
   );
+}
+
+/** The pages next to this one, on every page that a menu leads to. */
+export function SectionStrip({ screen, id }: { screen: string; id: string }) {
+  const here = addressOf(screen, id);
+  const pages = SECTIONS.find((n) => n.owns.includes(screen))?.pages;
+  const on = pages?.find((p) => p.path === here) ?? (screen === 'practice' ? pages?.[0] : undefined);
+  const holder = useRef<HTMLElement>(null);
+  useEffect(() => { holder.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [here]);
+  if (!pages || !on) return null;
+  return <nav ref={holder} className="strip" aria-label="Pages in this section">{pages.map((p) => <a key={p.path} href={`#/${p.path}`} aria-current={p === on ? 'page' : undefined}>{p.label}</a>)}</nav>;
 }
 
 /** Shows only when there is a newer Cobalt. One press downloads it, the next restarts into it. */
@@ -120,6 +121,7 @@ function Bell({ today }: { today: TodayView | undefined }) {
   const due = (reviews?.length ?? 0) + (leet?.due.length ?? 0);
   const items: { text: string; detail: string; route: string; late?: boolean }[] = [
     ...(due ? [{ text: `${plural(due, 'review')} due`, detail: 'Questions you were unsure of', route: 'practice/reviews' }] : []),
+    ...(today?.weakPoints ? [{ text: `${plural(today.weakPoints, 'weak point')} to go over`, detail: 'From your mistake notebook', route: 'mistakes' }] : []),
     ...(today?.deadlines ?? []).map((d) => ({ text: d.title, detail: d.daysLeft === 0 ? 'Ends today' : `${plural(d.daysLeft, 'day')} left`, route: `hackathons/${d.id}`, late: d.daysLeft <= 1 })),
     ...(today?.nextSteps ?? []).map((s) => ({ text: `${s.company}: ${s.text || 'next step'}`, detail: s.overdue ? `Was due ${formatDay(s.day)}` : formatDay(s.day), route: `jobs/${s.id}`, late: s.overdue })),
     ...([['News', news?.sync.error, 'news'], ['Hackathons', hackathons?.sync.error, 'hackathons'], ['LeetCode', leet?.sync.error, 'settings/apps']] as const).flatMap(([name, error, route]) => (error ? [{ text: `${name} did not update`, detail: error, route }] : [])),
@@ -136,20 +138,25 @@ function Bell({ today }: { today: TodayView | undefined }) {
   );
 }
 
-const KINDS = { lesson: 'Lesson', question: 'Question', exercise: 'Exercise', leetcode: 'LeetCode', note: 'Note', course: 'Course' } as const;
+const PAGES = SECTIONS.flatMap((s) => (s.pages ?? [{ label: s.label, path: s.path, about: '' }]).map((p) => ({ ...p, section: s.label })));
+const KINDS = { page: 'Page', lesson: 'Lesson', question: 'Question', exercise: 'Exercise', leetcode: 'LeetCode', note: 'Note', course: 'Course' } as const;
 
 function Search({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState('');
   const [active, setActive] = useState(0);
-  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [found, setFound] = useState<SearchHit[]>([]);
+  const wanted = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  // With nothing typed yet, this is the quickest way to any page.
+  const pages = PAGES.filter((p) => wanted.every((w) => `${p.label} ${p.section}`.toLowerCase().includes(w))).map((p) => ({ kind: 'page' as const, id: p.path, title: p.label, detail: p.about }));
+  const hits = [...pages, ...found];
   useEffect(() => {
     let current = true;
     const timer = setTimeout(() => {
-      call('content.search', text.trim()).then((found) => { if (current) { setHits(found); setActive(0); } }).catch((e: Error) => toast(e.message, 'error'));
+      call('content.search', text.trim()).then((next) => { if (current) { setFound(next); setActive(0); } }).catch((e: Error) => toast(e.message, 'error'));
     }, 80);
     return () => { current = false; clearTimeout(timer); };
   }, [text]);
-  const choose = (hit: SearchHit | undefined) => { if (hit) { onClose(); go(hit.kind === 'note' ? noteRoute(hit.id) : hit.kind === 'course' ? `courses/${hit.id}` : `${hit.kind}/${hit.id}`); } };
+  const choose = (hit: (typeof hits)[number] | undefined) => { if (hit) { onClose(); go(hit.kind === 'page' ? hit.id : hit.kind === 'note' ? noteRoute(hit.id) : hit.kind === 'course' ? `courses/${hit.id}` : `${hit.kind}/${hit.id}`); } };
   const keys = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') choose(hits[active]);
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -161,7 +168,7 @@ function Search({ onClose }: { onClose: () => void }) {
   };
   return (
     <Dialog title="Search" onClose={onClose} wide>
-      <input autoFocus value={text} placeholder="Lessons, questions, LeetCode, notes and courses" role="combobox" aria-label="Search everything" aria-expanded={hits.length > 0} aria-controls="hits" aria-activedescendant={hits.length ? `hit-${active}` : undefined} onChange={(e) => setText(e.target.value)} onKeyDown={keys} />
+      <input autoFocus value={text} placeholder="Pages, lessons, questions, LeetCode, notes and courses" role="combobox" aria-label="Search everything" aria-expanded={hits.length > 0} aria-controls="hits" aria-activedescendant={hits.length ? `hit-${active}` : undefined} onChange={(e) => setText(e.target.value)} onKeyDown={keys} />
       <ul id="hits" role="listbox" aria-label="Results">
         {hits.map((h, i) => (
           <li key={h.kind + h.id} id={`hit-${i}`} role="option" aria-selected={i === active} onClick={() => choose(h)} onMouseMove={() => setActive(i)}><span className="muted">{KINDS[h.kind]}</span><span><Inline text={h.title} /></span><span className="muted">{h.kind === 'exercise' ? '' : h.detail}</span></li>

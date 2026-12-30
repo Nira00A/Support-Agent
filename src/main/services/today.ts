@@ -9,6 +9,7 @@ import type { ContentStore } from './content.ts';
 import type { Db } from './database.ts';
 import type { Hackathons } from './hackathons.ts';
 import type { Learning } from './learning.ts';
+import type { Mistakes } from './mistakes.ts';
 import { LEETCODE_MINUTES, type LeetCode } from './leetcode.ts';
 import { forecast, planDay, type PlanInput } from './planner.ts';
 import type { SettingsStore } from './settings.ts';
@@ -26,9 +27,10 @@ export class Today {
   readonly #applications: Applications;
   readonly #leetcode: LeetCode;
   readonly #hackathons: Hackathons;
+  readonly #mistakes: Mistakes;
   readonly #now: Clock;
 
-  constructor(parts: { db: Db; content: ContentStore; settings: SettingsStore; activity: Activity; learning: Learning; applications: Applications; leetcode: LeetCode; hackathons: Hackathons; now: Clock }) {
+  constructor(parts: { db: Db; content: ContentStore; settings: SettingsStore; activity: Activity; learning: Learning; applications: Applications; leetcode: LeetCode; hackathons: Hackathons; mistakes: Mistakes; now: Clock }) {
     this.#db = parts.db;
     this.#content = parts.content;
     this.#settings = parts.settings;
@@ -37,6 +39,7 @@ export class Today {
     this.#applications = parts.applications;
     this.#leetcode = parts.leetcode;
     this.#hackathons = parts.hackathons;
+    this.#mistakes = parts.mistakes;
     this.#now = parts.now;
   }
 
@@ -67,6 +70,7 @@ export class Today {
       nextSteps: this.#applications.dueSteps(day),
       level: levelOf(this.#activity.total()),
       deadlines: this.#hackathons.deadlines(day),
+      weakPoints: this.#mistakes.due(day).length,
     };
   }
 

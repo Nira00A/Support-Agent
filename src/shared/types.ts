@@ -1,3 +1,4 @@
+import type { ProjectPlan } from './career.ts';
 import type { Day } from './dates.ts';
 import type { EventKind } from './scoring.ts';
 
@@ -84,6 +85,8 @@ export interface ContentIndex {
   earlier: Record<string, string[]>;
   exercises: ExerciseMeta[];
   placement: PlacementArea[];
+  /** One portfolio project for each role. */
+  projects: ProjectPlan[];
 }
 
 // ---------- Progress ----------
@@ -151,6 +154,8 @@ export interface TodayView {
   place: { title: string; done: number; total: number }[];
   deadlines: { id: string; title: string; daysLeft: number }[];
   nextSteps: { id: number; company: string; text: string; day: Day; overdue: boolean }[];
+  /** Weak points from the mistake notebook that are due, besides questions, which are in the plan. */
+  weakPoints: number;
 }
 
 // ---------- Applications ----------
@@ -173,10 +178,12 @@ export interface Application {
   nextStep: string;
   nextStepOn: Day | null;
   notes: string;
+  /** Which resume was sent. */
+  resumeId: number | null;
   updatedOn: Day;
 }
 
-export type ApplicationInput = Omit<Application, 'id' | 'updatedOn'> & { id?: number | undefined };
+export type ApplicationInput = Omit<Application, 'id' | 'updatedOn' | 'resumeId'> & { id?: number | undefined; resumeId?: number | null | undefined };
 export interface ImportResult { added: number; skipped: number; failed: { line: number; reason: string }[] }
 
 // ---------- My maps ----------
@@ -229,6 +236,10 @@ export interface Settings {
   /** What the agent may read for the chat, beyond progress and the plan. */
   claudeNotes: boolean;
   claudeJobs: boolean;
+  /** The owner's own name, headline and profile address, for the pictures they share. Cobalt never signs in to LinkedIn. */
+  shareName: string;
+  shareHeadline: string;
+  shareLink: string;
   /** The agents of which the owner has been told where the text they read goes. */
   agentsTold: AgentId[];
 }
@@ -293,7 +304,7 @@ export interface Hackathon {
 
 // ---------- Calendar ----------
 
-export type CalendarKind = 'event' | 'hackathon' | 'interview' | 'step' | 'stage' | 'course';
+export type CalendarKind = 'event' | 'hackathon' | 'interview' | 'step' | 'stage' | 'course' | 'company' | 'take-home';
 export interface CalendarItem { id: string; kind: CalendarKind; title: string; start: Day; end: Day; /** From 0 to 1, or null when there is nothing to measure. */ progress: number | null; color: string; route: string; movable: boolean }
 export interface OwnEvent { id: number; title: string; startsOn: Day; endsOn: Day; progress: number; color: string; details: string }
 

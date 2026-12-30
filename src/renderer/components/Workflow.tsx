@@ -18,16 +18,24 @@ const PULL = 40;
 
 /** The owner's own drawing under a hackathon: cards joined by lines. */
 export function Workflow({ hackathon, ref }: { hackathon: string; ref?: Ref<WorkflowHandle> }) {
+  return <FlowBoard key={hackathon} title="Workflow" empty="Nothing here yet. Add a card for each part of your project, then join them in the order they happen." load={() => call('hackathons.workflow', hackathon)} save={(flow) => call('hackathons.saveWorkflow', { id: hackathon, ...flow })} handle={ref} />;
+}
+
+interface Board { title: string; empty: string; save: (flow: Flow) => Promise<unknown>; handle?: Ref<WorkflowHandle> | undefined }
+
+/** Cards and lines on a canvas. Give it a new key for another drawing. */
+export function FlowBoard({ load, ...board }: Board & { load: () => Promise<Flow> }) {
   const [flow, setFlow] = useState<Flow | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
     let current = true;
-    call('hackathons.workflow', hackathon).then((f) => { if (current) setFlow(f); }, (e: Error) => setError(e.message));
+    load().then((f) => { if (current) setFlow(f); }, (e: Error) => setError(e.message));
     return () => { current = false; };
-  }, [hackathon]);
-  if (error) return <p className="notice error">The workflow could not be opened. {error}</p>;
+    // It is read once. What follows is drawn here and only saved.
+  }, []);
+  if (error) return <p className="notice error">The drawing could not be opened. {error}</p>;
   if (!flow) return <section className="workflow" aria-busy="true" />;
-  return <ReactFlowProvider><Canvas hackathon={hackathon} start={flow} handle={ref} /></ReactFlowProvider>;
+  return <ReactFlowProvider><Canvas start={flow} {...board} /></ReactFlowProvider>;
 }
 
 const Editing = createContext<{ id: string | null; set: (id: string | null) => void }>({ id: null, set: () => {} });
@@ -54,7 +62,7 @@ function CardNode({ id, data, selected }: NodeProps<Card>) {
   );
 }
 
-function Canvas({ hackathon, start, handle }: { hackathon: string; start: Flow; handle: Ref<WorkflowHandle> | undefined }) {
+function Canvas({ start, title, empty, save, handle }: Board & { start: Flow }) {
   const flow = useReactFlow<Card>();
   const section = useRef<HTMLElement>(null);
   const holder = useRef<HTMLDivElement>(null);
@@ -68,7 +76,7 @@ function Canvas({ hackathon, start, handle }: { hackathon: string; start: Flow; 
     cards: nodes.map((n) => ({ id: n.id, ...n.data, x: Math.round(n.position.x), y: Math.round(n.position.y), w: Math.round(n.width ?? SIZE.width), h: Math.round(n.height ?? SIZE.height) })),
     lines: edges.map(({ id, source, target, label }) => ({ id, source, target, label: typeof label === 'string' ? label : '' })),
   };
-  const { status } = useAutosave(JSON.stringify(current), 'Your workflow', (text) => call('hackathons.saveWorkflow', { id: hackathon, ...JSON.parse(text) as Flow }));
+  const { status } = useAutosave(JSON.stringify(current), 'Your drawing', (text) => save(JSON.parse(text) as Flow));
 
   /** Adds a card at a place on the canvas, or in the middle of what is visible. */
   const add = (at?: { x: number; y: number }, text = '', from?: string) => {
@@ -108,9 +116,9 @@ function Canvas({ hackathon, start, handle }: { hackathon: string; start: Flow; 
 
   return (
     <Editing.Provider value={{ id: editing, set: setEditing }}>
-      <section ref={section} className={full ? 'workflow full' : 'workflow'} aria-label="Workflow">
+      <section ref={section} className={full ? 'workflow full' : 'workflow'} aria-label={title}>
         <header className="section-head">
-          <h2>Workflow</h2>
+          <h2>{title}</h2>
           <button type="button" draggable onDragStart={(e) => { e.dataTransfer.setData(DRAG, 'card'); e.dataTransfer.effectAllowed = 'copy'; }} onClick={() => add()}><Icon name="plus" />Add a card</button>
           <span className="hint">Drag this in, or double-click the canvas. Pull a line from a card's edge to another card, or into empty space for a new one.</span>
           {removed && <button type="button" className="push" onClick={undo}>Undo delete</button>}
@@ -126,7 +134,7 @@ function Canvas({ hackathon, start, handle }: { hackathon: string; start: Flow; 
             fitView={start.cards.length > 0} fitViewOptions={{ maxZoom: 1, padding: '60px' }} minZoom={0.15} deleteKeyCode={['Delete', 'Backspace']}>
             <Background variant={BackgroundVariant.Dots} gap={24} /><Controls showInteractive={false} />{full && <MiniMap pannable zoomable />}
           </ReactFlow>
-          {nodes.length === 0 && <p className="canvas-hint">Nothing here yet. Add a card for each part of your project, then join them in the order they happen.</p>}
+          {nodes.length === 0 && <p className="canvas-hint">{empty}</p>}
           {(cards.length > 0 || line) && editing === null && (
             <div className="node-tools" role="toolbar" aria-label={line ? 'Selected line' : 'Selected card'}>
               {line && <input aria-label="Line label" placeholder="Label" value={typeof line.label === 'string' ? line.label : ''} onChange={(e) => flow.updateEdge(line.id, { label: e.target.value })} />}

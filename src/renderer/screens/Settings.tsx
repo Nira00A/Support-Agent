@@ -103,12 +103,33 @@ function Connections({ settings }: { settings: Settings }) {
       <p className="muted">What Cobalt talks to, what each one is for, and how to switch it off.</p>
       <Agents settings={settings} />
       <Leet settings={settings} />
+      <LinkedIn key={settings.shareLink + settings.shareName} settings={settings} />
       <NewsSources settings={settings} />
       <HackathonSites settings={settings} />
       <YouTube />
       <EditorChoice settings={settings} />
       <JobSites />
     </>
+  );
+}
+
+/** LinkedIn lets no small app post for a person, so what is connected is who signs, and where to post. */
+function LinkedIn({ settings }: { settings: Settings }) {
+  const [name, setName] = useState(settings.shareName);
+  const [headline, setHeadline] = useState(settings.shareHeadline);
+  const [link, setLink] = useState(settings.shareLink);
+  const update = useAction('settings.update', () => toast('LinkedIn details saved'));
+  const same = name.trim() === settings.shareName && headline.trim() === settings.shareHeadline && link.trim() === settings.shareLink;
+  return (
+    <App name="LinkedIn" state={settings.shareName ? 'Signed as you' : 'Not set up'} on={Boolean(settings.shareName)}>
+      <p>Cobalt writes the post and draws its picture, then opens LinkedIn for you to post it. It never signs in, so it cannot post, read or change anything there.</p>
+      <form className="form-grid" onSubmit={(e) => { e.preventDefault(); update.mutate({ shareName: name.trim(), shareHeadline: headline.trim(), shareLink: link.trim() }); }}>
+        <label>Name on pictures<input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
+        <label>Headline<input value={headline} maxLength={160} placeholder="Learning applied AI in public" onChange={(e) => setHeadline(e.target.value)} /></label>
+        <label className="full">Your profile<input type="url" value={link} placeholder="https://www.linkedin.com/in/you" onChange={(e) => setLink(e.target.value)} /></label>
+        <div className="actions full"><button type="submit" disabled={same || update.isPending}>Save</button>{settings.shareLink && <button type="button" onClick={() => openLink(settings.shareLink)}>Open my profile</button>}<a href="#/posts">Write a post</a></div>
+      </form>
+    </App>
   );
 }
 

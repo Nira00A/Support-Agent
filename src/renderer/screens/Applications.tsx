@@ -42,12 +42,23 @@ export function Applications({ focus }: { focus: number | null }) {
         <AddByLink platforms={platforms} onAdd={setEditing} />
         <JobSearch platforms={platforms} />
       </div>
-      {platforms.map((p) => <PlatformTable key={p.id} platform={p} list={list.filter((a) => a.platformId === p.id)} onEdit={setEditing} onAdd={() => setEditing(blank(p.id))} />)}
+      {list.length > 0 && <Stages list={list} />}
+      {platforms.filter((p) => list.some((a) => a.platformId === p.id)).map((p) => <PlatformTable key={p.id} platform={p} list={list.filter((a) => a.platformId === p.id)} onEdit={setEditing} onAdd={() => setEditing(blank(p.id))} />)}
+      <section className="other-sites" aria-label="Sites without applications">
+        <h2>{list.length ? 'Nothing sent here yet' : 'Start with a site'}</h2>
+        <ul className="plain">{platforms.filter((p) => !list.some((a) => a.platformId === p.id)).map((p) => <li key={p.id}><span>{p.name}</span>{p.home && <button type="button" className="quiet" aria-label={`Open ${p.name}`} onClick={() => void open(p.home)}>Open site</button>}<button type="button" className="quiet" aria-label={`Add to ${p.name}`} onClick={() => setEditing(blank(p.id))}>Add</button></li>)}</ul>
+      </section>
       {editing && <Editor key={editing.id ?? 'new'} value={editing} platforms={platforms} onClose={close} />}
       {importing && <Import platforms={platforms} onClose={() => setImporting(false)} />}
       {sites && <Sites platforms={platforms} onClose={() => setSites(false)} />}
     </div>
   );
+}
+
+/** How many are at each step, as a row that reads like the way to an offer. */
+function Stages({ list }: { list: Application[] }) {
+  const steps = (['saved', 'applied', 'assessment', 'interview', 'offer'] as const).map((s) => [s, list.filter((a) => a.status === s).length] as const);
+  return <ol className="job-stages plain" aria-label="Where they are">{steps.map(([s, n]) => <li key={s} className={n ? undefined : 'none'}><b>{n}</b><span>{STATUS[s]}</span></li>)}</ol>;
 }
 
 function AddByLink({ platforms, onAdd }: { platforms: Platform[]; onAdd: (a: ApplicationInput) => void }) {
@@ -123,6 +134,7 @@ function PlatformTable({ platform, list, onEdit, onAdd }: { platform: Platform; 
 function Editor({ value, platforms, onClose }: { value: ApplicationInput; platforms: Platform[]; onClose: () => void }) {
   const [a, setA] = useState(value);
   const [removing, setRemoving] = useState(false);
+  const { data: resumes } = useCall('resumes.list');
   const save = useAction('applications.save', onClose);
   const remove = useAction('applications.remove', onClose);
   const set = (changes: Partial<ApplicationInput>) => setA({ ...a, ...changes });
@@ -136,6 +148,7 @@ function Editor({ value, platforms, onClose }: { value: ApplicationInput; platfo
         <label>Status<select value={a.status} onChange={(e) => set({ status: e.target.value as ApplicationStatus })}>{APPLICATION_STATUSES.map((s) => <option key={s} value={s}>{STATUS[s]}</option>)}</select></label>
         <label>Applied on<input type="date" value={a.appliedOn ?? ''} onChange={(e) => set({ appliedOn: e.target.value || null })} /></label>
         <label>Location<input value={a.location} onChange={(e) => set({ location: e.target.value })} /></label>
+        <label className="full">Resume you sent<select value={a.resumeId ?? ''} onChange={(e) => set({ resumeId: e.target.value ? Number(e.target.value) : null })}><option value="">{resumes?.length ? 'Not chosen' : 'Add one under Resume match first'}</option>{resumes?.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
         <label className="full">Job link<input type="url" value={a.link} onChange={(e) => set({ link: e.target.value })} /></label>
         <label>Next step<input value={a.nextStep} placeholder="Second interview, send portfolio" onChange={(e) => set({ nextStep: e.target.value })} /></label>
         <label>Next step on<input type="date" value={a.nextStepOn ?? ''} onChange={(e) => set({ nextStepOn: e.target.value || null })} /></label>

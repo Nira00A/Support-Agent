@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Moon, Robot } from './components/marks.tsx';
 import { Toasts } from './components/ui.tsx';
-import { TopBar } from './components/TopBar.tsx';
+import { SectionStrip, TopBar } from './components/TopBar.tsx';
 import { call, content, currentPlace, goBack, refresh, scrolls, setIndex, toast, useCall, useKey, useRoute } from './lib.ts';
+import { PARENTS } from './sections.ts';
 import { Today } from './screens/Today.tsx';
 
 // Only Today is in the first download. The rest arrive as they are opened, and then stay.
@@ -30,10 +31,21 @@ const News = load(async () => (await import('./screens/News.tsx')).News);
 const Article = load(async () => (await import('./screens/News.tsx')).ArticleScreen);
 const Applications = load(async () => (await import('./screens/Applications.tsx')).Applications);
 const SettingsScreen = load(async () => (await import('./screens/Settings.tsx')).SettingsScreen);
+const Mock = load(async () => (await import('./screens/Interviews.tsx')).Mock);
+const Design = load(async () => (await import('./screens/Interviews.tsx')).Design);
+const InterviewRoom = load(async () => (await import('./screens/InterviewRoom.tsx')).InterviewRoom);
+const TakeHomes = load(async () => (await import('./screens/TakeHomes.tsx')).TakeHomes);
+const TakeHome = load(async () => (await import('./screens/TakeHomes.tsx')).TakeHomeScreen);
+const Readiness = load(async () => (await import('./screens/Readiness.tsx')).ReadinessScreen);
+const Companies = load(async () => (await import('./screens/Companies.tsx')).Companies);
+const Company = load(async () => (await import('./screens/Companies.tsx')).CompanyScreen);
+const Projects = load(async () => (await import('./screens/Projects.tsx')).Projects);
+const Revision = load(async () => (await import('./screens/Revision.tsx')).Revision);
+const Mistakes = load(async () => (await import('./screens/Mistakes.tsx')).Mistakes);
+const Statistics = load(async () => (await import('./screens/Statistics.tsx')).Statistics);
+const Resumes = load(async () => (await import('./screens/Resumes.tsx')).Resumes);
+const Posts = load(async () => (await import('./screens/Posts.tsx')).Posts);
 const Dock = load(async () => (await import('./components/Dock.tsx')).Dock);
-
-/** The main page above each deeper one, for a back button with no history behind it. */
-const PARENTS: Record<string, string> = { lesson: 'roadmap', course: 'courses', courses: 'courses', video: 'courses', map: 'maps', question: 'practice', exercise: 'practice/exercises', leetcode: 'leetcode', hackathons: 'hackathons', article: 'news' };
 
 export function App() {
   const storage = useCall('storage.state');
@@ -87,13 +99,14 @@ function Shell() {
     return () => removeEventListener('mouseup', mouse);
   }, [screen]);
   // Pages with their own parts, such as Practice and its tabs, stay in place while those change.
-  const page = ['practice', 'roadmap', 'notes', 'news', 'jobs', 'settings'].includes(screen) ? screen : `${screen}/${id}`;
+  const page = ['practice', 'roadmap', 'notes', 'news', 'jobs', 'settings', 'projects', 'revision', 'posts', 'resumes', 'mistakes'].includes(screen) ? screen : `${screen}/${id}`;
   useScrollMemory(main, page);
 
   return (
     <div className={full && dock === 'open' ? 'shell beside' : 'shell'}>
       <TopBar screen={screen} id={id} />
       <main ref={main} className={screen === 'map' ? 'canvas-main' : undefined}>
+        <SectionStrip screen={screen} id={id} />
         <div key={page} className="travel"><Suspense fallback={<div className="page" aria-busy="true" />}><Screen screen={screen} id={id} /></Suspense></div>
       </main>
       {dock !== 'never' && <Suspense><Dock open={dock === 'open'} place={{ screen, id }} onClose={() => setDock('closed')} onBusy={setBusy} /></Suspense>}
@@ -148,6 +161,18 @@ function Screen({ screen, id }: { screen: string; id: string }) {
     case 'news': return <News day={id} />;
     case 'article': return <Article id={id} />;
     case 'jobs': return <Applications focus={Number(id) || null} />;
+    case 'mock': return <Mock />;
+    case 'design': return <Design />;
+    case 'interview': return <InterviewRoom id={Number(id)} />;
+    case 'take-homes': return id ? <TakeHome id={Number(id)} /> : <TakeHomes />;
+    case 'readiness': return <Readiness />;
+    case 'companies': return id ? <Company id={Number(id)} /> : <Companies />;
+    case 'projects': return <Projects view={id} />;
+    case 'revision': return <Revision view={id} />;
+    case 'mistakes': return <Mistakes view={id} />;
+    case 'statistics': return <Statistics />;
+    case 'resumes': return <Resumes view={id} />;
+    case 'posts': return <Posts view={id} />;
     case 'settings': return <SettingsScreen view={id} />;
     default: return <Missing />;
   }

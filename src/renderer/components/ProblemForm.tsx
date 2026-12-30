@@ -18,8 +18,8 @@ export function ProblemForm({ onClose, lesson }: { onClose: () => void; lesson?:
   const agent = settings?.agent ?? 'claude';
   const { data: view, refetch } = useCall('agent.status', agent);
   const write = useAction('problems.write', (r) => toast(`${plural(r.added.length, 'problem')} added to Practice`));
-  const stop = useAction('problems.stop');
-  const close = () => { if (write.isPending) stop.mutate(undefined); onClose(); };
+  const stop = useAction('work.stop');
+  const close = () => { if (write.isPending) stop.mutate('problems'); onClose(); };
   const state = view?.status;
 
   return (
@@ -27,7 +27,7 @@ export function ProblemForm({ onClose, lesson }: { onClose: () => void; lesson?:
       {write.data ? (
         <><Added ids={write.data.added} />{write.data.refused > 0 && <p className="muted">{write.data.refused} left out, because they were incomplete or already there.</p>}<div className="actions"><button type="button" className="primary" onClick={onClose}>Done</button><button type="button" onClick={() => write.reset()}>Write more</button></div></>
       ) : write.isPending ? (
-        <div className="writing"><Robot size={64} busy /><p>{AGENTS[agent].name} is writing {plural(count, 'problem')}. This can take a few minutes, and you can keep this open or stop it.</p><button type="button" onClick={() => stop.mutate(undefined)}>Stop</button></div>
+        <div className="writing"><Robot size={64} busy /><p>{AGENTS[agent].name} is writing {plural(count, 'problem')}. This can take a few minutes, and you can keep this open or stop it.</p><button type="button" onClick={() => stop.mutate('problems')}>Stop</button></div>
       ) : (
         <form className="fields" onSubmit={(e) => { e.preventDefault(); write.mutate({ about: about.trim(), kind, level, count, ...(lesson ? { lesson: lesson.id } : {}) }); }}>
           {state && state.state !== 'ready' && <Connect agent={agent} status={state} onRetry={() => void refetch()} />}

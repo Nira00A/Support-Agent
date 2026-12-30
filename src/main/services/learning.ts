@@ -5,6 +5,7 @@ import type { PlacementQuestion, PlacementResult } from '../../shared/api.ts';
 import type { Activity, Clock } from './activity.ts';
 import { DEV_TOPIC, type ContentStore } from './content.ts';
 import type { Db } from './database.ts';
+import type { Mistakes } from './mistakes.ts';
 import type { Reviews } from './reviews.ts';
 
 const STRENGTH_WINDOW = 20;
@@ -17,13 +18,15 @@ export class Learning {
   readonly #content: ContentStore;
   readonly #activity: Activity;
   readonly #reviews: Reviews;
+  readonly #mistakes: Mistakes;
   readonly #now: Clock;
 
-  constructor(db: Db, content: ContentStore, activity: Activity, reviews: Reviews, now: Clock) {
+  constructor(db: Db, content: ContentStore, activity: Activity, reviews: Reviews, mistakes: Mistakes, now: Clock) {
     this.#db = db;
     this.#content = content;
     this.#activity = activity;
     this.#reviews = reviews;
+    this.#mistakes = mistakes;
     this.#now = now;
   }
 
@@ -79,6 +82,11 @@ export class Learning {
     const passed = score / quiz.length >= QUIZ_PASS;
     return this.#db.tx(() => {
       this.#db.run('INSERT INTO quiz_attempts (lesson_id, at, score, total) VALUES (?, ?, ?, ?)', lessonId, this.#now().toISOString(), score, quiz.length);
+      quiz.forEach((q, i) => {
+        const ref = `${lessonId}#${i + 1}`;
+        if (q.correct === answers[i]) this.#mistakes.passed('quiz', ref);
+        else this.#mistakes.add('quiz', ref, { title: q.question, topic: lesson.topic, gap: `**${q.options[q.correct]!}**\n\n${q.explanation}` });
+      });
       if (passed) this.#activity.record('quiz-passed', lesson.id, `Quiz: ${lesson.title}`);
       return { score, total: quiz.length, passed, completed: this.#completeIfDone(lesson.id) };
     });
@@ -89,6 +97,7 @@ export class Learning {
     this.#db.tx(() => {
       this.#db.run('INSERT INTO answers (question_id, topic, at, rating, text) VALUES (?, ?, ?, ?, ?)', question.id, question.topic, this.#now().toISOString(), rating, text);
       this.#reviews.rate(question.id, rating);
+      if (rating !== 'solid') this.#mistakes.add('question', question.id, { title: question.title, topic: question.topic, gap: '' });
       this.#activity.record(kind, question.id, question.title);
       for (const lessonId of this.#content.lessonsOf(question.id)) this.#completeIfDone(lessonId);
     });

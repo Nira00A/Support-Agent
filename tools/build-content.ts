@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { SECTION_QUESTIONS } from '../src/shared/scoring.ts';
 import { escapePrices } from './prices.ts';
+import type { ProjectPlan } from '../src/shared/career.ts';
 import type {
   AnswerPart, Cluster, ContentIndex, ExerciseMeta, Level, LessonMeta, Phase, PlacementArea, Question, QuizQuestion, Role, RolePath, Topic,
 } from '../src/shared/types.ts';
@@ -354,6 +355,8 @@ const sections = buildSections(lessons, questions);
 const older = [bundled, release2].map((list) => buildSections(lessons, list));
 const earlier = Object.fromEntries(lessons.map(({ id }) => [id, [...new Set(older.flatMap((s) => s[id]!))].filter((q) => !sections[id]!.includes(q))] as const).filter(([, list]) => list.length > 0));
 if (new Set(questions.map((q) => q.id)).size !== questions.length) fail('Two questions share an id');
+const projects = readOwn<ProjectPlan[]>('projects.json');
+for (const id of projects.flatMap((p) => [...p.lessons, ...p.milestones.flatMap((m) => m.lessons)])) if (!idSet.has(id)) fail(`Projects: unknown lesson ${id}`);
 const placement = readOwn<PlacementArea[]>('placement.json');
 for (const id of placement.flatMap((a) => [...a.quizzes, ...a.lessons])) if (!idSet.has(id)) fail(`Placement: unknown lesson ${id}`);
 for (const id of placement.flatMap((a) => a.quizzes)) if (!quizzes[id]) fail(`Placement: ${id} has no quiz`);
@@ -365,7 +368,7 @@ cpSync(join(own, 'leetcode.json'), join(out, 'leetcode.json'));
 
 const index: ContentIndex = {
   commit: COMMIT, source: REPO, phases: phaseDefaults.map(({ number, title }) => ({ number, title })), lessons, roles, ...buildPaths(lessons, roles), topics,
-  questions: questions.map(({ prompt: _p, answer: _a, ...meta }) => meta), sections, earlier, exercises, placement,
+  questions: questions.map(({ prompt: _p, answer: _a, ...meta }) => meta), sections, earlier, exercises, placement, projects,
 };
 writeFileSync(join(out, 'index.json'), JSON.stringify(index));
 writeFileSync(join(out, 'quizzes.json'), JSON.stringify(quizzes));

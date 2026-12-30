@@ -1,9 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join, parse } from 'node:path';
-import { app, dialog, ipcMain, session as browser, shell, type BrowserWindow, type OpenDialogOptions, type WebContents } from 'electron';
+import { app, clipboard, ClipboardItem, dialog, ipcMain, session as browser, shell, type BrowserWindow, type OpenDialogOptions, type WebContents } from 'electron';
 import { ZodError } from 'zod';
-import { API, type Handlers, type Input, type Method, type Reply } from '../shared/api.ts';
+import { API, JOBS, type Handlers, type Input, type Method, type Reply } from '../shared/api.ts';
 import { writeFileAtomic } from './services/files.ts';
+import { image, SHARE_BOX } from './services/posts.ts';
+import { readResume, RESUME_TYPES } from './services/resumes.ts';
 import { listBackups } from './services/database.ts';
 import { checkEditor, detectEditors, openInEditor } from './services/exercises.ts';
 import type { AppUpdates } from './services/app-updates.ts';
@@ -19,12 +21,36 @@ export function registerBridge({ session, agents, secrets, updates }: { session:
   const s = () => session.services;
   const online = () => session.online;
   const settings = () => s().settings.get();
-  let writing: AbortController | null = null;
+  /** What the agent is writing now, so that it can be stopped. */
+  const jobs = new Map<(typeof JOBS)[number], AbortController>();
+  const work = async <T>(job: (typeof JOBS)[number], start: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+    if (jobs.has(job)) throw new Error('The agent is still busy with the last request.');
+    const stop = new AbortController();
+    jobs.set(job, stop);
+    try { return await start(AbortSignal.any([stop.signal, online().signal])); } finally { jobs.delete(job); }
+  };
+  const coach = () => online().coach;
 
   const pick = async (options: OpenDialogOptions) => {
     const window = getWindow();
     const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
     return result.canceled ? null : result.filePaths[0] ?? null;
+  };
+
+  const saveAs = async (title: string, name: string, extension: string) => {
+    const options = { title, defaultPath: name, filters: [{ name: extension.toUpperCase(), extensions: [extension] }] };
+    const window = getWindow();
+    return (window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options)).filePath || null;
+  };
+
+  const show = async (dir: string) => { const problem = await shell.openPath(dir); if (problem) throw new Error(problem); };
+
+  /** Opens a folder in the owner's editor, or in Windows when there is none. */
+  const openFolder = async (dir: string) => {
+    const editor = settings().editor || detectEditors()[0]?.path;
+    if (!editor) { await show(dir); return { editor: null, dir }; }
+    await openInEditor(editor, dir);
+    return { editor: basename(editor).replace(/\.exe$/i, ''), dir };
   };
 
   const handlers: Handlers = {
@@ -73,10 +99,7 @@ export function registerBridge({ session, agents, secrets, updates }: { session:
       if (check.status !== 'existing') throw new Error('That folder has no Cobalt data.');
       return session.switchTo(check.target);
     },
-    'storage.openFolder': async () => {
-      const problem = await shell.openPath(session.state.dir);
-      if (problem) throw new Error(problem);
-    },
+    'storage.openFolder': () => show(session.state.dir),
     'storage.backupNow': () => basename(s().db.backup(new Date(), 'manual')),
     'storage.backups': () => listBackups(session.state.dir),
 
@@ -125,17 +148,7 @@ export function registerBridge({ session, agents, secrets, updates }: { session:
     'today.replan': () => s().today.replan(),
 
     'exercises.view': (id) => s().exercises.view(id),
-    'exercises.open': async (id) => {
-      const dir = s().exercises.prepare(id);
-      const editor = settings().editor || detectEditors()[0]?.path;
-      if (!editor) {
-        const problem = await shell.openPath(dir);
-        if (problem) throw new Error(problem);
-        return { editor: null, dir };
-      }
-      await openInEditor(editor, dir);
-      return { editor: basename(editor).replace(/\.exe$/i, ''), dir };
-    },
+    'exercises.open': (id) => openFolder(s().exercises.prepare(id)),
     'exercises.collect': () => s().exercises.collect(),
     'exercises.passed': () => s().exercises.passed(),
     'editors.list': () => detectEditors(),
@@ -174,12 +187,9 @@ export function registerBridge({ session, agents, secrets, updates }: { session:
       return s().applications.importCsv(data.toString('utf8'), platformId);
     },
     'applications.export': async () => {
-      const options = { title: 'Save applications', defaultPath: `applications-${s().today.today()}.csv`, filters: [{ name: 'CSV', extensions: ['csv'] }] };
-      const window = getWindow();
-      const { filePath } = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
-      if (!filePath) return null;
-      writeFileAtomic(filePath, s().applications.exportCsv());
-      return filePath;
+      const file = await saveAs('Save applications', `applications-${s().today.today()}.csv`, 'csv');
+      if (file) writeFileAtomic(file, s().applications.exportCsv());
+      return file;
     },
 
     'notes.list': () => s().notes.list(),
@@ -283,13 +293,95 @@ export function registerBridge({ session, agents, secrets, updates }: { session:
     'chat.remove': (id) => online().assistant.removeChat(id),
     'chat.send': (input) => online().assistant.send(input),
     'chat.stop': () => online().assistant.stop(),
-    'problems.write': async (input) => {
-      if (writing) throw new Error('Problems are already being written.');
-      writing = new AbortController();
-      try { return await online().assistant.writeProblems(input, AbortSignal.any([writing.signal, online().signal])); } finally { writing = null; }
-    },
-    'problems.stop': () => writing?.abort(),
+    'problems.write': (input) => work('problems', (signal) => online().assistant.writeProblems(input, signal)),
+    'work.stop': (job) => jobs.get(job)?.abort(),
     'problems.remove': (id) => online().assistant.removeProblem(id),
+
+    'interviews.list': (kind) => s().interviews.list(kind),
+    'interviews.get': (id) => s().interviews.get(id),
+    'interviews.start': ({ plan, ...input }) => {
+      const p = plan ? s().companies.get(plan) : null;
+      return s().interviews.start({ ...input, company: p ? `${p.company}\n${p.posting.slice(0, 5000)}` : '' }, settings().role);
+    },
+    'interviews.answer': ({ id, text, seconds }) => s().interviews.answer(id, text, seconds),
+    'interviews.reply': (id) => work('interview', (signal) => coach().reply(id, signal)),
+    'interviews.end': (id) => s().interviews.end(id),
+    'interviews.score': (id) => work('interview', (signal) => coach().score(id, signal)),
+    'interviews.remove': (id) => s().interviews.remove(id),
+    'interviews.designs': () => s().interviews.designs(settings().role),
+    'interviews.board': (id) => s().interviews.board(id),
+    'interviews.saveBoard': ({ id, ...board }) => s().interviews.saveBoard(id, board),
+
+    'readiness.get': (role) => s().readiness.get(role),
+
+    'mistakes.list': () => s().mistakes.list(),
+    'mistakes.add': (input) => s().mistakes.addOwn(input),
+    'mistakes.rate': ({ id, rating }) => s().mistakes.rate(id, rating),
+    'mistakes.note': ({ id, text }) => s().mistakes.note(id, text),
+    'mistakes.remove': (id) => s().mistakes.remove(id),
+
+    'takeHomes.library': () => s().takeHomes.library(settings().role),
+    'takeHomes.list': () => s().takeHomes.list(),
+    'takeHomes.get': (id) => s().takeHomes.get(id),
+    'takeHomes.start': async ({ question, about, ...rest }) => {
+      if (question) return s().takeHomes.start({ question, ...rest });
+      const own = await work('take-home', (signal) => coach().writeTakeHome({ about: about ?? '', ...rest }, signal));
+      return s().takeHomes.start({ own, ...rest });
+    },
+    'takeHomes.open': (id) => openFolder(s().takeHomes.prepare(id)),
+    'takeHomes.handIn': (id) => s().takeHomes.handIn(id),
+    'takeHomes.review': (id) => work('take-home', (signal) => coach().reviewTakeHome(id, signal)),
+    'takeHomes.remove': (id) => s().takeHomes.remove(id),
+
+    'sheets.get': (lessons) => s().sheets.many(lessons),
+    'sheets.write': async (lesson) => { await work('sheet', (signal) => coach().writeSheet(lesson, signal)); },
+    'sheets.reset': (lesson) => s().sheets.reset(lesson),
+    'sheets.savePdf': async (title) => {
+      const file = await saveAs('Save revision sheets', `${title.replace(/[^\p{L}\p{N} -]+/gu, '').trim() || 'revision'}.pdf`, 'pdf');
+      if (!file) return null;
+      writeFileAtomic(file, await getWindow()!.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { top: 0, bottom: 0, left: 0, right: 0 } }));
+      return file;
+    },
+
+    'projects.list': () => s().projects.list(),
+    'projects.start': (role) => s().projects.start(role),
+    'projects.link': ({ role, link }) => s().projects.link(role, link),
+    'projects.tick': ({ role, milestone, proof }) => s().projects.tick(role, milestone, proof),
+
+    'companies.list': () => s().companies.list(),
+    'companies.write': (input) => work('company', (signal) => coach().writePlan(input, signal)),
+    'companies.tick': ({ id, task, on }) => s().companies.tick(id, task, on),
+    'companies.reschedule': ({ id, interviewOn }) => s().companies.reschedule(id, interviewOn),
+    'companies.remove': (id) => s().companies.remove(id),
+
+    'resumes.list': () => s().resumes.list(),
+    'resumes.read': async () => {
+      const file = await pick({ title: 'Choose your resume', properties: ['openFile'], filters: [{ name: 'Resume', extensions: RESUME_TYPES }] });
+      return file ? readResume(file) : null;
+    },
+    'resumes.save': (input) => s().resumes.save(input),
+    'resumes.remove': (id) => s().resumes.remove(id),
+    'resumes.matches': () => s().resumes.matches(),
+    'resumes.match': (input) => work('match', (signal) => coach().matchResume(input, signal)),
+    'resumes.removeMatch': (id) => s().resumes.removeMatch(id),
+    'applications.stats': () => s().applications.stats(),
+
+    'posts.list': () => s().posts.list(),
+    'posts.learned': (since) => coach().learned(since),
+    'posts.write': (input) => work('post', (signal) => coach().writePost(input, signal)),
+    'posts.save': (input) => s().posts.save(input),
+    'posts.remove': (id) => s().posts.remove(id),
+    'posts.addShot': ({ id, data }) => s().posts.addShot(id, data),
+    'posts.removeShot': ({ id, name }) => s().posts.removeShot(id, name),
+    'posts.shot': ({ id, name }) => s().posts.shot(id, name),
+    'posts.copyPicture': (data) => clipboard.write([new ClipboardItem({ 'image/png': new Blob([Uint8Array.from(image(data).bytes)], { type: 'image/png' }) })]),
+    'posts.openFolder': ({ id, picture }) => show(s().posts.putPicture(id, picture)),
+    'posts.share': async ({ id, picture }) => {
+      s().posts.putPicture(id, picture);
+      await clipboard.writeText(s().posts.get(id).text);
+      await shell.openExternal(SHARE_BOX);
+    },
+    'posts.shared': ({ id, on }) => s().posts.shared(id, on),
   };
 
   const run = async <M extends Method>(method: M, input: unknown): Promise<unknown> => handlers[method](API[method].parse(input) as Input<M>);

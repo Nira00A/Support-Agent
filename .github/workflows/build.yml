@@ -40,7 +40,7 @@ jobs:
       - run: npm ci
       - run: npm run content
       # Every build has a higher number than the one before, which is how the app knows it is newer.
-      - run: npm run dist -- -c.extraMetadata.version=2.1.${{ github.run_number }}
+      - run: npm run dist -- -c.extraMetadata.version=3.0.${{ github.run_number }}
         shell: bash
       - run: npx electron-builder --win nsis --publish never -c.extraMetadata.version=2.0.999 -c.directories.output=dist-old
         shell: bash
@@ -50,7 +50,7 @@ jobs:
           $setup = (Get-ChildItem dist-old/Cobalt-Setup-*.exe)[0].FullName
           $target = "$env:RUNNER_TEMP\CobaltApp"
           Start-Process $setup -ArgumentList '/S', "/D=$target" -Wait
-          node tools/check-update.ts "$target\Cobalt.exe" dist "2.1.${{ github.run_number }}"
+          node tools/check-update.ts "$target\Cobalt.exe" dist "3.0.${{ github.run_number }}"
           if ($LASTEXITCODE) { exit 1 }
           node tools/check-installed.ts "$target\Cobalt.exe"
           if ($LASTEXITCODE) { exit 1 }
@@ -83,7 +83,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: v2.1.${{ github.run_number }}
+          TAG: v3.0.${{ github.run_number }}
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           if gh release view "$TAG" > /dev/null 2>&1; then echo "$TAG is already out."; exit 0; fi
