@@ -151,7 +151,7 @@ span.good { display: inline-flex; align-items: center; gap: 6px; }
 .rated.missed { color: var(--red); } .rated.shaky { color: var(--gold); } .rated.solid { color: var(--green); } .rated.due { color: var(--link); }
 
 /* ---------- The frame of the app ---------- */
-.shell { --agent: max(20vw, 320px); display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); height: 100%; container: shell / inline-size; }
+.shell { --agent: clamp(320px, var(--share, 20vw), 50vw); display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); height: 100%; container: shell / inline-size; }
 /* The agent takes the right side from top to bottom, and the page keeps the rest. */
 .shell.beside { padding-right: var(--agent); } .shell.beside > .bot { display: none; }
 header.top { position: relative; z-index: 20; display: flex; align-items: center; gap: 28px; height: 64px; padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--ground); }
@@ -260,6 +260,8 @@ main { min-height: 0; overflow: hidden auto; scrollbar-gutter: stable; }
 .bot:hover:not(:disabled) { transform: translateY(-3px); }
 .dock { position: fixed; right: 28px; bottom: 94px; z-index: 40; display: flex; flex-direction: column; width: 420px; height: min(620px, calc(100vh - 178px)); border: 1px solid var(--line-strong); border-radius: 16px; background: var(--panel); box-shadow: var(--shadow); visibility: hidden; opacity: 0; transform: translateY(14px) scale(.94); transform-origin: 100% 100%; transition: transform .22s var(--ease), opacity .16s, visibility .22s; }
 .dock.full { top: 0; right: 0; bottom: 0; width: var(--agent); height: auto; border-width: 0 0 0 1px; border-radius: 0; box-shadow: none; transform: translateX(40px); transform-origin: right; }
+.dock-edge { position: absolute; inset: 0 auto 0 -5px; z-index: 1; width: 10px; cursor: col-resize; touch-action: none; }
+.dock-edge::after { content: ''; position: absolute; inset: 0 auto 0 4px; width: 2px; background: var(--blue); opacity: 0; transition: opacity .15s; } .dock-edge:is(:hover, :focus-visible, .held)::after { opacity: 1; } .dock-edge:focus-visible { outline: none; }
 .dock.open { visibility: visible; opacity: 1; transform: none; }
 .dock > header { display: flex; flex-wrap: wrap; align-items: center; padding: 11px 10px 11px 14px; border-bottom: 1px solid var(--line); }
 .dock > header > div { flex: 1; min-width: 0; } .dock > header small { font-size: 12.5px; } .dock > header select { max-width: 100%; padding-block: 5px; font-size: 14px; } .dock > header > div select { font-weight: 600; }
@@ -339,7 +341,7 @@ th { color: var(--muted); font-size: 13px; font-weight: 550; }
 .level.current .key { grid-template-columns: auto auto; place-content: center; align-items: center; gap: 6px; border-color: var(--cyan); box-shadow: 0 7px 0 color-mix(in srgb, var(--cyan) 45%, var(--ground)); }
 .level.current .key::after { content: ''; position: absolute; inset: -9px; border: 2px solid var(--cyan); border-radius: 22px; animation: ring 2.2s ease-out infinite; }
 .here { width: 9px; height: 9px; background: var(--cyan); }
-.level-text { position: absolute; top: -34px; display: grid; gap: 1px; width: 250px; }
+.level-map { container-type: inline-size; } .level-text { position: absolute; top: -34px; display: grid; gap: 1px; width: min(250px, 50cqw - 72px); }
 .level.right .level-text { left: 52px; } .level.left .level-text { right: 52px; text-align: right; justify-items: end; }
 .level-text strong { font-weight: 600; line-height: 1.35; } .level-text .muted { font-size: 13px; }
 .level:focus-visible { outline: none; } .level:focus-visible .key { outline: 2px solid var(--text); outline-offset: 3px; }
@@ -584,7 +586,7 @@ body:has(.move-on) .toasts { bottom: 176px; }
 @keyframes arrive { from { transform: scale(.7); opacity: .3; } 60% { transform: scale(1.12); } }
 @keyframes hop { from { left: 24px; top: 24px; } 50% { left: 109px; top: -4px; } }
 /* Titles come before the topic when there is little room. */
-@container shell (max-width: 860px) { .questions:has(col:nth-child(5):last-child) :is(col, th, td):nth-child(4) { display: none; } }
+@container shell (max-width: 860px) { .questions :is(col, th, td):nth-child(4) { display: none; } }
 @container shell (max-width: 1060px) { .resume-parts { grid-template-columns: minmax(0, 1fr); } .timeline { --name: 190px; } .day { min-height: 92px; } }
 @keyframes travel { from { opacity: 0; transform: translateX(calc(var(--travel, 1) * 18px)); } }
 @keyframes turn { from { opacity: 0; transform: translateX(calc(var(--way, 1) * 34px)); } }
@@ -667,3 +669,5 @@ body:has(.move-on) .toasts { bottom: 176px; }
 @container shell (max-width: 1060px) { .with-side.wide-side, .room.design .room-parts { grid-template-columns: minmax(0, 1fr); } .room.design .workflow:not(.full) { position: static; } .room.design .workflow:not(.full) { height: 480px; } }
 @container shell (max-width: 860px) { .post-parts { grid-template-columns: minmax(0, 1fr); } .picture { position: static; } .kinds, .levels, .form-grid { grid-template-columns: minmax(0, 1fr); } .form-grid .full { grid-column: auto; } .next-up { flex-wrap: wrap; } .pair.even { grid-template-columns: minmax(0, 1fr); } .job-stages li { padding-inline: 10px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+/* With the agent drawn out over half of a small window, the sections get a line of their own. */
+@container shell (max-width: 660px) { header.top { flex-wrap: wrap; height: auto; padding-top: 10px; row-gap: 0; } header.top nav { order: 1; justify-content: space-between; width: 100%; height: 42px; } .top nav > div:nth-last-child(-n + 3 of div) .menu { right: -14px; left: auto; } .tools { grid-template-columns: minmax(0, 1fr); } .next-up { flex-direction: column; align-items: start; gap: 16px; } .questions.numbered :is(col, th, td):first-child, .questions:not(.numbered) :is(col, th, td):nth-child(3) { display: none; } .questions td { white-space: normal; } .questions :is(th, td) { padding-inline: 12px; } }

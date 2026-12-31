@@ -47,7 +47,7 @@ All of these are optional. Each one has a switch or a **Disconnect** button in
 
 **The agent** answers in the bottom right corner or, with **Full height**, down the
 right fifth of the window. It is also your interviewer, and writes the news summary,
-hackathon ideas, new problems, company plans and posts. Choose who that is at the top of the chat or beside any button that asks an agent. Only connected ones are offered, and they are set up under **Agents**. Each one uses a program on your
+hackathon ideas, new problems, company plans and posts. Choose who that is at the top of the chat or beside any button that asks an agent. Down the right side it takes a fifth of the window, and you can drag its edge out to half. Only connected ones are offered, and they are set up under **Agents**. Each one uses a program on your
 PC and your own plan, so there are no API credits to buy:
 
 | Agent | Program | Install in PowerShell | Then run |

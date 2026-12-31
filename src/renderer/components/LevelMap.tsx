@@ -22,7 +22,7 @@ export function LevelMap({ stages, jump = false, role = '' }: { stages: MapStage
   // With `jump` the first visit opens at the current level. Coming back returns to wherever it was left.
   useLayoutEffect(() => { if (jump && !scrolls.has(currentPlace())) requestAnimationFrame(() => holder.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: 'center' })); }, [jump]);
 
-  const reach = Math.min(190, width / 2 - 290);
+  const reach = Math.max(16, Math.min(190, width / 2 - 290));
   let y = 0;
   let order = 0;
   const banners: { stage: MapStage; y: number }[] = [];

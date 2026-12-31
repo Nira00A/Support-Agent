@@ -21,6 +21,9 @@ export function useCall<M extends Method>(method: M, ...args: undefined extends 
   return useQuery({ queryKey: [method, args[0] ?? null], queryFn: async () => (await call(method, ...args)) ?? null, staleTime: fixed ? Infinity : APART.includes(method) ? 300_000 : 5_000 });
 }
 
+/** Who is connected, for work that starts by itself. It waits for the first answer, which takes a moment after the app opens. */
+export const agentsNow = () => queryClient.ensureQueryData({ queryKey: ['agent.status', null], queryFn: () => call('agent.status') });
+
 /** Asking who is connected starts four programs, and a resume is a whole file, so these are only read again when there is a reason. */
 const APART: readonly string[] = ['agent.status', 'resumes.file'];
 /** Everything else is local and quick to read, so a change simply refreshes all but the curriculum. */
@@ -106,6 +109,10 @@ export function useKept<T>(name: string, initial: T): [T, (value: T) => void] {
   const [value, setValue] = useState<T>(() => (kept.has(name) ? kept.get(name) as T : initial));
   return [value, (next) => { kept.set(name, next); setValue(next); }];
 }
+
+/** The agent's panel starts at a fifth of the window and can be drawn out to half of it. */
+export const DOCK = { least: 20, most: 50 };
+export const dockShare = (percent: number) => Math.min(DOCK.most, Math.max(DOCK.least, Number.isFinite(percent) ? percent : DOCK.least));
 
 /** The list a question was opened from, so the next one can be offered. */
 let queue: string[] = [];

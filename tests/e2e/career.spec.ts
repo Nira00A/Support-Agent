@@ -188,6 +188,18 @@ test('a resume is shown as the PDF it is, read by the agent, and jobs for it are
   await expect(again.getByRole('button', { name: 'Acme Search' })).toBeVisible();
 });
 
+test('a resume added before it is known who is connected is still read, and jobs are still found', async ({ cobalt }) => {
+  cobalt.env['FAKE_WAIT_STATUS'] = '4000';
+  const { app, page } = await cobalt.start();
+  const file = join(cobalt.root, 'Early.txt');
+  writeFileSync(file, RESUME);
+  await choosing(app, file);
+  await go(page, '#/resumes');
+  await expect(page.getByText('Looking for your agents')).toBeVisible();
+  await page.getByRole('button', { name: 'Choose a file' }).click();
+  await expect(page.locator('.found li')).toHaveCount(2, { timeout: 20_000 });
+});
+
 test('a Word resume looks like the document, and is held against one job', async ({ cobalt }) => {
   const { app, page } = await cobalt.start();
   const zip = new JSZip();
@@ -240,6 +252,48 @@ test('the new pages fit a small window with the agent open beside them', async (
     const over = await page.locator('main').evaluate((m) => m.scrollWidth - m.clientWidth);
     expect(over, `${screen} is wider than the window`).toBeLessThanOrEqual(1);
   }
+});
+
+test('the agent can be drawn out to half of the window, and every page still fits', async ({ cobalt }) => {
+  const first = await cobalt.start();
+  let { page } = first;
+  await first.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1024, 700));
+  await page.getByRole('button', { name: 'Open agent' }).click();
+  await page.getByRole('button', { name: 'Full height' }).click();
+  const width = () => page.evaluate(() => Math.round(((document.querySelector('.dock')?.getBoundingClientRect().width ?? 0) / innerWidth) * 100));
+  const drag = async (to: number) => {
+    const box = (await page.getByRole('separator', { name: 'Width of the agent' }).boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, 400);
+    await page.mouse.down();
+    await page.mouse.move(to, 380, { steps: 6 });
+    await page.mouse.up();
+  };
+  await expect.poll(width).toBe(31); // 320 px, the least that a chat needs.
+  await drag(1024 * 0.6);
+  await expect.poll(width).toBe(40);
+  await drag(60);
+  await expect.poll(width).toBe(50);
+  for (const screen of ['today', 'mock', 'design', 'take-homes', 'readiness', 'companies', 'mistakes', 'jobs', 'resumes', 'posts', 'calendar', 'settings/apps', 'practice', 'leetcode', 'hackathons', 'roadmap', 'notes', 'courses', 'news', 'practice/exercises', 'practice/reviews', 'maps', 'lesson/phases/11-llm-engineering/06-rag']) {
+    await go(page, `#/${screen}`);
+    // The page before slides away first, and that is not to be measured.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await page.waitForFunction(() => document.querySelector('.travel h1') && !document.querySelector('.travel')!.getAnimations().length);
+    await expect(page.getByRole('heading', { level: 1, name: 'Not found' })).toHaveCount(0);
+    const over = await page.evaluate(() => { const top = document.querySelector('header.top')!; const main = document.querySelector('main')!; return Math.max(main.scrollWidth - main.clientWidth, top.scrollWidth - top.clientWidth); });
+    expect.soft(over, `${screen} is wider than its half of the window`).toBeLessThanOrEqual(1);
+  }
+  await first.app.close();
+  ({ page } = await cobalt.open());
+  await expect.poll(width).toBe(50);
+  const edge = page.getByRole('separator', { name: 'Width of the agent' });
+  await edge.press('Home');
+  await expect(edge).toHaveAttribute('aria-valuenow', '20');
+  const least = await width();
+  await edge.press('ArrowLeft');
+  await expect.poll(width).toBe(least + 2);
+  await edge.dblclick();
+  await expect(edge).toHaveAttribute('aria-valuenow', '20');
+  await expect.poll(width).toBe(least);
 });
 
 test('a post that is still being written is kept when the page is left', async ({ cobalt }) => {

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AGENTS, type ChatMessage, type ScreenPlace } from '../../shared/types.ts';
-import { ago, content, plural, toast, useAction, useCall } from '../lib.ts';
+import { ago, content, DOCK, dockShare, plural, toast, useAction, useCall } from '../lib.ts';
 import { ModelSelect, planLine, whoReads } from './Agents.tsx';
 import { AgentPicker, useAgent } from './AgentTask.tsx';
 import { Markdown } from './LazyMarkdown.tsx';
@@ -27,7 +27,7 @@ const suggestions = ({ screen }: ScreenPlace): string[] => ({
 }[screen] ?? ['What should I fix first?', 'Plan my week', 'Write 5 hard RAG debugging problems']);
 
 /** The chat with the agent the owner chose, in the corner or down the whole right side. It stays alive while closed, so a reply can finish. */
-export function Dock({ open, place, onClose, onBusy }: { open: boolean; place: ScreenPlace; onClose: () => void; onBusy: (busy: boolean) => void }) {
+export function Dock({ open, share, onShare, place, onClose, onBusy }: { open: boolean; share: number; onShare: (percent: number) => void; place: ScreenPlace; onClose: () => void; onBusy: (busy: boolean) => void }) {
   const [chat, setChat] = useState<string | null>(null);
   const [list, setList] = useState(false);
   const [text, setText] = useState('');
@@ -83,6 +83,7 @@ export function Dock({ open, place, onClose, onBusy }: { open: boolean; place: S
 
   return (
     <section className={`dock ${open ? 'open' : ''} ${full ? 'full' : ''}`} role="dialog" aria-label="Agent" aria-hidden={!open} inert={!open} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
+      {full && <Edge share={share} onShare={onShare} />}
       <header>
         <div><AgentPicker agent={here} disabled={busy} plain /></div>
         <button type="button" className="icon-button" aria-label={full ? 'Small window' : 'Full height'} title={full ? 'Small window' : 'Full height, down the right side'} aria-pressed={full} disabled={!settings} onClick={() => update.mutate({ agentFull: !full })}><Icon name={full ? 'shrink' : 'side'} /></button>
@@ -112,6 +113,31 @@ export function Dock({ open, place, onClose, onBusy }: { open: boolean; place: S
         {busy ? <button type="button" className="icon-button" aria-label="Stop" onClick={() => stop.mutate(undefined)}><Icon name="stop" /></button> : <button type="submit" className="icon-button" aria-label="Send" disabled={!ready || !text.trim()}><Icon name="send" /></button>}
       </form>
     </section>
+  );
+}
+
+/** The left edge of the panel, which can be dragged, or moved with the arrow keys. */
+function Edge({ share, onShare }: { share: number; onShare: (percent: number) => void }) {
+  const [held, setHeld] = useState(false);
+  const at = useRef(share);
+  // The page is only told where the edge ends up, so that it does not draw itself again for every step on the way.
+  const move = (el: HTMLElement, x: number) => {
+    at.current = dockShare(((innerWidth - x) / innerWidth) * 100);
+    el.closest<HTMLElement>('.shell')!.style.setProperty('--share', `${at.current}vw`);
+  };
+  // In a small window the panel is wider than its share, so a step starts from what is on screen.
+  const step = (el: HTMLElement, key: string) => {
+    const now = (el.parentElement!.offsetWidth / innerWidth) * 100;
+    return { ArrowLeft: now + 2, ArrowRight: now - 2, Home: DOCK.least, End: DOCK.most }[key];
+  };
+  return (
+    <div className={held ? 'dock-edge held' : 'dock-edge'} role="separator" aria-orientation="vertical" aria-label="Width of the agent" tabIndex={0} title="Drag to change the width. Double-click for the first width."
+      aria-valuenow={Math.round(share)} aria-valuemin={DOCK.least} aria-valuemax={DOCK.most} aria-valuetext={`${Math.round(share)}% of the window`}
+      onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); at.current = share; setHeld(true); }}
+      onPointerMove={(e) => { if (held) move(e.currentTarget, e.clientX); }}
+      onLostPointerCapture={() => { setHeld(false); onShare(at.current); }}
+      onDoubleClick={() => onShare(DOCK.least)}
+      onKeyDown={(e) => { const to = step(e.currentTarget, e.key); if (to === undefined) return; e.preventDefault(); onShare(dockShare(to)); }} />
   );
 }
 

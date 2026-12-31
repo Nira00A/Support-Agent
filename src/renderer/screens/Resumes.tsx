@@ -6,7 +6,7 @@ import { Icon, type IconName } from '../components/marks.tsx';
 import { Score, toneOf } from '../components/Result.tsx';
 import { ResumeSheet } from '../components/ResumeSheet.tsx';
 import { Confirm, Dialog, Empty, PageHead, Tabs } from '../components/ui.tsx';
-import { arrive, call, content, go, openLink, plural, practiseTopic, queryClient, toast, useAction, useCall, useKept, useRunning } from '../lib.ts';
+import { agentsNow, arrive, call, content, go, openLink, plural, practiseTopic, queryClient, toast, useAction, useCall, useKept, useRunning } from '../lib.ts';
 
 type Part = 'jobs' | 'says' | 'match';
 
@@ -23,10 +23,11 @@ export function Resumes({ view }: { view: string }) {
   const jobs = useAction('resumes.jobs');
   /** Reads a new resume and then looks for jobs. The owner asked for both by adding it, and can stop either. */
   const work = async (id: number) => {
-    if (!agent.ready) return;
     try {
+      const { current, all } = await agentsNow();
+      if (!current) return;
       await study.mutateAsync(id);
-      if (agent.view?.searches) { setPart('jobs'); await jobs.mutateAsync({ id, where: settings?.jobsWhere ?? '' }); }
+      if (all[current].searches) { setPart('jobs'); await jobs.mutateAsync({ id, where: settings?.jobsWhere ?? '' }); }
     } catch { /* The message is already on screen. */ }
   };
   const add = useAction('resumes.add', (id) => {

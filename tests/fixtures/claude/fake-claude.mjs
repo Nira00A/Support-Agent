@@ -7,6 +7,7 @@ const mode = process.env.FAKE_CLAUDE ?? 'ok';
 const say = (o) => process.stdout.write(`${JSON.stringify(o)}\n`);
 if (args[0] === '--version') { console.log('2.1.358 (Claude Code)'); process.exit(0); }
 if (args.includes('auth')) {
+  if (process.env.FAKE_WAIT_STATUS) await new Promise((r) => setTimeout(r, Number(process.env.FAKE_WAIT_STATUS)));
   const ownSettings = args[args.indexOf('--setting-sources') + 1] !== '' || !args.includes('--setting-sources');
   const plan = { loggedIn: true, authMethod: 'claude.ai', subscriptionType: 'pro', email: 'someone@example.com' };
   const key = { loggedIn: true, authMethod: 'api_key', apiKeySource: mode === 'pays-per-use' ? '/login managed key' : 'ANTHROPIC_API_KEY' };

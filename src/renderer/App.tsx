@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 're
 import { Moon, Robot } from './components/marks.tsx';
 import { Toasts } from './components/ui.tsx';
 import { SectionStrip, TopBar } from './components/TopBar.tsx';
-import { call, content, currentPlace, goBack, refresh, scrolls, setIndex, toast, useCall, useKey, useRoute } from './lib.ts';
+import { call, content, currentPlace, dockShare, goBack, refresh, scrolls, setIndex, toast, useCall, useKey, useRoute } from './lib.ts';
 import { PARENTS } from './sections.ts';
 import { Today } from './screens/Today.tsx';
 
@@ -86,6 +86,9 @@ function Shell() {
   // A panel down the right side is part of the window, so it is there again after a restart.
   const [dock, setDock] = useState<'never' | 'open' | 'closed'>(() => (full && localStorage.getItem('agent') === 'open' ? 'open' : 'never'));
   useEffect(() => localStorage.setItem('agent', dock), [dock]);
+  /** How much of the window the panel takes, in percent. */
+  const [share, setShare] = useState(() => dockShare(Number(localStorage.getItem('agent-share'))));
+  useEffect(() => localStorage.setItem('agent-share', String(share)), [share]);
   const [busy, setBusy] = useState(false);
   const toggle = () => setDock((d) => (d === 'open' ? 'closed' : 'open'));
   useKey((e) => (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j', toggle);
@@ -100,13 +103,13 @@ function Shell() {
   useScrollMemory(main, page);
 
   return (
-    <div className={full && dock === 'open' ? 'shell beside' : 'shell'}>
+    <div className={full && dock === 'open' ? 'shell beside' : 'shell'} style={{ '--share': `${share}vw` } as React.CSSProperties}>
       <TopBar screen={screen} id={id} />
       <main ref={main} className={screen === 'map' ? 'canvas-main' : undefined}>
         <SectionStrip screen={screen} id={id} />
         <div key={page} className="travel"><Suspense fallback={<div className="page" aria-busy="true" />}><Screen screen={screen} id={id} /></Suspense></div>
       </main>
-      {dock !== 'never' && <Suspense><Dock open={dock === 'open'} place={{ screen, id }} onClose={() => setDock('closed')} onBusy={setBusy} /></Suspense>}
+      {dock !== 'never' && <Suspense><Dock open={dock === 'open'} share={share} onShare={setShare} place={{ screen, id }} onClose={() => setDock('closed')} onBusy={setBusy} /></Suspense>}
       <button type="button" className="bot" aria-label={dock === 'open' ? 'Close agent' : 'Open agent'} aria-expanded={dock === 'open'} title="Agent (Ctrl+J)" onClick={toggle}><Robot busy={busy} /></button>
       <Toasts />
     </div>

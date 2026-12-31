@@ -121,7 +121,7 @@ function Questions({ tab, find: { query, topic, unsolved }, onFind, page, setPag
         </div>
       </div>
       {list.length === 0 ? <Empty>{claude ? 'Nothing here was written by AI yet. Use "New problems" above, or ask in the chat.' : 'No questions match. Clear a filter or change the search.'}</Empty> : (
-        <table className="questions">
+        <table className="questions numbered">
           <colgroup><col style={{ width: 60 }} /><col /><col style={{ width: 116 }} /><col style={{ width: 210 }} /><col style={{ width: 124 }} /></colgroup>
           <thead><tr><th scope="col">#</th><th scope="col">Title</th><th scope="col">Difficulty</th><th scope="col">Topic</th><th scope="col">Status</th></tr></thead>
           <tbody>
