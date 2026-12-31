@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { daysBetween, formatDay, localDay } from '../../shared/dates.ts';
 import type { Course, CourseVideo } from '../../shared/types.ts';
 import { Icon } from '../components/marks.tsx';
-import type { NoteEditorHandle } from '../components/NoteEditor.tsx';
-import { NotePanel } from '../components/NotePanel.tsx';
+import { NotePanel, usePadOf, writeInNote } from '../components/NotePanel.tsx';
 import { Confirm, Dialog, Empty, Meter, PageHead } from '../components/ui.tsx';
 import { call, go, goBack, keep, noteRoute, openLink, plural, refresh, swap, toast, useAction, useCall, useKept, useKey } from '../lib.ts';
+import { usePane } from '../panes.ts';
 
 const EMBED = 'https://www.youtube-nocookie.com/embed/';
 const clock = (total: number) => { const [h, m, s] = [Math.floor(total / 3600), Math.floor((total % 3600) / 60), Math.floor(total % 60)]; return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s).padStart(2, '0')}`; };
@@ -100,13 +100,15 @@ function Watch({ course }: { course: Course }) {
   const [current, setCurrent] = useKept<string>(`course-video:${course.id}`, resumeAt(course)?.id ?? '');
   const [dialog, setDialog] = useState<'add' | 'edit' | 'delete' | null>(null);
   const video = course.videos.find((v) => v.id === current) ?? resumeAt(course);
-  const editor = useRef<NoteEditorHandle>(null);
   const mark = useAction('courses.watched');
   const drop = useAction('courses.removeVideo');
   const remove = useAction('courses.remove', () => goBack('courses'));
   const player = usePlayer(course, video, setCurrent);
-  const stamp = () => { if (video && player.time !== null) editor.current?.insert(`[${clock(player.time)}](https://youtu.be/${video.id}?t=${Math.floor(player.time)}) `); };
-  useKey((e) => e.altKey && e.key.toLowerCase() === 't', stamp);
+  const stamp = () => { if (video && player.time !== null) writeInNote(`video/${video.id}`, `[${clock(player.time)}](https://youtu.be/${video.id}?t=${Math.floor(player.time)}) `); };
+  // The note may be on a screen of its own, and then that is the one in use.
+  const { active } = usePane();
+  const pad = usePadOf(`video/${video?.id ?? ''}`);
+  useKey((e) => (active || Boolean(pad?.active)) && e.altKey && e.key.toLowerCase() === 't', stamp, true);
 
   // A time in the note jumps the player instead of opening a browser.
   const follow = (url: string) => {
@@ -129,7 +131,7 @@ function Watch({ course }: { course: Course }) {
             <div className="player">{player.src && <iframe ref={player.frame} key={player.src} src={player.src} title={video.title || 'YouTube video'} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen onLoad={player.listen} />}</div>
             {player.silent && <p className="notice">YouTube has not answered yet, so your place is not being saved. Check your internet connection, or <button type="button" className="link" onClick={() => openLink(`https://www.youtube.com/watch?v=${video.id}`)}>open it on YouTube</button>.</p>}
             <div className="now"><h2>{video.title || 'Untitled video'}</h2><div className="actions"><button type="button" onClick={() => mark.mutate({ id: course.id, video: video.id, on: !video.watched })}>{video.watched ? <><Icon name="check" />Watched</> : 'Mark as watched'}</button>{next && <button type="button" onClick={() => player.open(next.id, next.seconds)}>Next video</button>}<button type="button" className="icon-button" aria-label="Open on YouTube" title="Open on YouTube" onClick={() => openLink(`https://www.youtube.com/watch?v=${video.id}`)}><Icon name="out" /></button></div></div>
-            <NotePanel ref={editor} item={`video/${video.id}`} title={video.title || `Video ${video.id}`} onLink={follow} tools={<button type="button" className="chip" disabled={player.time === null} title={player.time === null ? 'Play the video first' : 'Alt+T'} onClick={stamp}><Icon name="clock" size={13} />Insert time</button>} />
+            <NotePanel item={`video/${video.id}`} title={video.title || `Video ${video.id}`} onLink={follow} tools={<button type="button" className="chip" disabled={player.time === null} title={player.time === null ? 'Play the video first' : 'Alt+T'} onClick={stamp}><Icon name="clock" size={13} />Insert time</button>} />
           </div>
           <ol className="video-list" aria-label="Videos">
             {course.videos.map((v, i) => (

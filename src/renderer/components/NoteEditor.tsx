@@ -4,7 +4,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language';
 import { search, searchKeymap } from '@codemirror/search';
 import { Annotation, EditorState, type Range } from '@codemirror/state';
-import { Decoration, type DecorationSet, drawSelection, EditorView, keymap, placeholder, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view';
+import { Decoration, type DecorationSet, drawSelection, EditorView, highlightActiveLine, keymap, placeholder, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 
@@ -114,7 +114,7 @@ export function NoteEditor({ value, label, hint, titles, tags, onChange, onNote,
     const editor = new EditorView({
       parent: holder.current!,
       state: EditorState.create({ doc: value, extensions: [
-        history(), drawSelection(), EditorView.lineWrapping, markdown({ base: markdownLanguage }), syntaxHighlighting(look), preview, search({ top: true }), autocompletion({ override: [complete], icons: false }),
+        history(), drawSelection(), highlightActiveLine(), EditorView.lineWrapping, markdown({ base: markdownLanguage }), syntaxHighlighting(look), preview, search({ top: true }), autocompletion({ override: [complete], icons: false }),
         placeholder(hint), keymap.of([...searchKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]), EditorView.contentAttributes.of({ 'aria-label': label, spellcheck: 'false' }),
         EditorView.domEventHandlers({ mousedown: open }),
         EditorView.updateListener.of((u) => { if (u.docChanged && !u.transactions.some((tr) => tr.annotation(outside))) latest.current.onChange(u.state.doc.toString()); }),

@@ -4,6 +4,7 @@ import { addDays, formatDay, localDay } from '../../shared/dates.ts';
 import { AGAIN_CHOICES, AGAIN_DAYS } from '../../shared/scoring.ts';
 import { AGAIN_KINDS, type AgainKind, type Level } from '../../shared/types.ts';
 import { DIFFICULTY, dismiss, goBack, toast, useAction, useCall, useToasts } from '../lib.ts';
+import { usePane } from '../panes.ts';
 import { Icon, type IconName } from './marks.tsx';
 
 export function Dialog({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
@@ -68,6 +69,8 @@ export function Stars({ stars }: { stars: { notes: boolean; quiz: boolean | null
 
 /** The top of every page. Only pages below a main one pass `back`. */
 export function PageHead({ title, back, detail, children }: { title: ReactNode; back?: string; detail?: ReactNode; children?: ReactNode }) {
+  const { name } = usePane();
+  useEffect(() => { if (typeof title === 'string') name(title); }, [title, name]);
   return (
     <header className="page-head">
       {back !== undefined && <button type="button" className="back" aria-label="Back" title="Back (Alt+Left)" onClick={() => goBack(back)}><Icon name="left" /></button>}

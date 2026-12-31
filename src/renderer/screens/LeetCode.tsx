@@ -120,31 +120,29 @@ function Problem({ slug, title, problem, solve, state, siblings }: { slug: strin
   const solved = new Set(state.solved.map((s) => s.slug));
   const due = state.due.includes(slug);
   return (
-    <div className="page">
+    <div className="page reading">
       <PageHead title={title} back="leetcode">
         <StarButton kind="leetcode" id={slug} />
         {state.lists.length > 0 && <select aria-label="Add to list" value="" onChange={(e) => { const l = state.lists.find((x) => x.id === Number(e.target.value)); if (l) save.mutate({ ...l, slugs: [...l.slugs, slug] }); }}><option value="">Add to list</option>{state.lists.map((l) => <option key={l.id} value={l.id} disabled={l.slugs.includes(slug)}>{l.title}</option>)}</select>}
         <button type="button" className="primary" onClick={() => openLink(urlOf(slug))}><Icon name="out" />Open on LeetCode</button>
       </PageHead>
-      <div className="with-note">
-        <div className="stack">
-          {problem && <p className="facts"><Pill level={problem.difficulty} /><span>{problem.pattern}</span><span>Number {problem.number}</span>{problem.nc150 && <span>NeetCode 150</span>}{problem.blind75 && <span>Blind 75</span>}{problem.premium && <span>Needs LeetCode Premium</span>}</p>}
+      <div className="stack">
+        {problem && <p className="facts"><Pill level={problem.difficulty} /><span>{problem.pattern}</span><span>Number {problem.number}</span>{problem.nc150 && <span>NeetCode 150</span>}{problem.blind75 && <span>Blind 75</span>}{problem.premium && <span>Needs LeetCode Premium</span>}</p>}
+        <section className="card">
+          <h2>{solve ? `Solved on ${formatDay(solve.day, { day: 'numeric', month: 'long' })}` : 'Not solved yet'}</h2>
+          <p className="muted">{solve ? (solve.byHand ? 'You marked this one yourself.' : 'LeetCode reported this one.') : state.user ? 'Once LeetCode accepts your answer, Cobalt notices at the next sync.' : 'Mark it here once LeetCode accepts your answer, or connect LeetCode and Cobalt notices by itself.'}</p>
+          <div className="actions"><button type="button" onClick={() => mark.mutate({ slug, done: !solve })} disabled={Boolean(solve && !solve.byHand)}>{solve ? 'Mark as not solved' : 'Mark as solved'}</button>{!state.user && <a href="#/settings/apps">Connect LeetCode</a>}</div>
+        </section>
+        {solve && (
           <section className="card">
-            <h2>{solve ? `Solved on ${formatDay(solve.day, { day: 'numeric', month: 'long' })}` : 'Not solved yet'}</h2>
-            <p className="muted">{solve ? (solve.byHand ? 'You marked this one yourself.' : 'LeetCode reported this one.') : state.user ? 'Once LeetCode accepts your answer, Cobalt notices at the next sync.' : 'Mark it here once LeetCode accepts your answer, or connect LeetCode and Cobalt notices by itself.'}</p>
-            <div className="actions"><button type="button" onClick={() => mark.mutate({ slug, done: !solve })} disabled={Boolean(solve && !solve.byHand)}>{solve ? 'Mark as not solved' : 'Mark as solved'}</button>{!state.user && <a href="#/settings/apps">Connect LeetCode</a>}</div>
+            <h2>{due ? 'Due today: how well did it go this time?' : 'How well do you know it?'}</h2>
+            <p className="muted">Shaky or missed problems come back sooner.</p>
+            <div className="ratings">{([['missed', 'Missed it'], ['shaky', 'Shaky'], ['solid', 'Solid']] as const).map(([r, label]) => <button key={r} type="button" className={r} onClick={() => review.mutate({ slug, rating: r })}>{label}</button>)}</div>
           </section>
-          {solve && (
-            <section className="card">
-              <h2>{due ? 'Due today: how well did it go this time?' : 'How well do you know it?'}</h2>
-              <p className="muted">Shaky or missed problems come back sooner.</p>
-              <div className="ratings">{([['missed', 'Missed it'], ['shaky', 'Shaky'], ['solid', 'Solid']] as const).map(([r, label]) => <button key={r} type="button" className={r} onClick={() => review.mutate({ slug, rating: r })}>{label}</button>)}</div>
-            </section>
-          )}
-          {problem && siblings.length > 1 && <section className="card"><h2>{problem.pattern} in NeetCode 150</h2><ul className="rows">{siblings.filter((p) => p.slug !== slug).map((p) => <li key={p.slug}><a href={`#/leetcode/${p.slug}`}><span>{p.title}</span>{solved.has(p.slug) && <span className="good">Solved</span>}<Pill level={p.difficulty} /></a></li>)}</ul></section>}
-        </div>
-        <NotePanel item={`leetcode/${slug}`} title={title} />
+        )}
+        {problem && siblings.length > 1 && <section className="card"><h2>{problem.pattern} in NeetCode 150</h2><ul className="rows">{siblings.filter((p) => p.slug !== slug).map((p) => <li key={p.slug}><a href={`#/leetcode/${p.slug}`}><span>{p.title}</span>{solved.has(p.slug) && <span className="good">Solved</span>}<Pill level={p.difficulty} /></a></li>)}</ul></section>}
       </div>
+      <NotePanel item={`leetcode/${slug}`} title={title} />
     </div>
   );
 }

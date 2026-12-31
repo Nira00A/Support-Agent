@@ -373,4 +373,6 @@ Cobalt is a Windows desktop app. All data is on this PC, in one folder the owner
 - **Interview** has mock interviews and system design rounds against the clock with an agent as the interviewer, take-home assignments done in their own editor, a readiness score for junior, mid-level and senior, and plans for one company made from its job description.
 - **The mistake notebook** fills itself with missed answers, wrong quiz answers and gaps from interviews.
 - **Progress belongs to lessons**, not to paths, so switching paths loses nothing and a lesson on two paths is done once.
+- **Split screens**: up to four pages can be open at once. Drag any link to a side of the window, right-click it to choose a place, or press the mouse wheel on it. Ctrl+\\ opens an empty screen, and Ctrl+1 to Ctrl+4 go from one to the next.
+- **Each lesson, question, video and article has a note** in a panel below the page. Ctrl+\` opens and folds it, and it can have a screen of its own.
 - **The assistant** can be Claude, GPT, Gemini or a local model, chosen at the top of the chat. Each uses the owner's own plan or PC. It can fill the right side of the window from top to bottom.`;

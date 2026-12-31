@@ -102,6 +102,7 @@ test('hackathons: draw a workflow with cards and lines, and find it again', asyn
   const cards = flow.locator('.flow-card');
   await go(page, '#/hackathons');
   await page.getByRole('article').filter({ hasText: 'Sample Agents Challenge' }).getByRole('heading').getByRole('link').click();
+  await page.getByRole('button', { name: 'Fold the note' }).click();
   await flow.scrollIntoViewIfNeeded();
   const pane = flow.locator('.react-flow__pane');
   await pane.dblclick({ position: { x: 200, y: 200 } });
@@ -293,6 +294,16 @@ test('courses: add a playlist, watch, note the time, and pick up where it stoppe
   await expect(page.getByRole('complementary', { name: 'Your note' }).getByRole('status')).toHaveText('Saved');
   await videos.getByRole('button', { name: /Part 2/ }).first().click();
   await expect(page.getByRole('textbox', { name: 'Note' })).not.toContainText('2:10');
+  // On a screen of its own the note still takes the time from the video, which goes on where it was.
+  await page.getByRole('button', { name: 'Open the note in a split screen' }).click();
+  await expect(page.locator('.pane')).toHaveCount(2);
+  await player.click();
+  await expect(page.getByRole('button', { name: 'Insert time' })).toBeEnabled();
+  await page.locator('.pane').last().getByRole('textbox', { name: 'Note' }).click();
+  await page.keyboard.press('Alt+t');
+  await expect(page.locator('.pane').last().getByRole('textbox', { name: 'Note' })).toContainText('1:05');
+  await page.getByRole('button', { name: 'Bring it back here' }).click();
+  await expect(page.getByRole('textbox', { name: 'Note' })).toContainText('1:05');
   await page.getByRole('button', { name: 'Mark as watched' }).click();
   await expect(page.getByText(/^1 of 3 videos watched/)).toBeVisible();
   await app.close();

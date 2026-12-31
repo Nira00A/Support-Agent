@@ -11,15 +11,15 @@ export function Exercise({ id }: { id: string }) {
   if (!data) return null;
   const lesson = content().lessons.get(data.lesson);
   return (
-    <div className="page exercise">
+    <div className="page reading exercise">
       <PageHead title={data.title} back="practice/exercises"><StarButton kind="exercise" id={id} /><button type="button" className="primary" onClick={() => open.mutate(id)}>Open in editor</button></PageHead>
-      <div className="with-note"><div className="stack">
+      <div className="stack">
       <p className="facts"><Pill level={data.difficulty as 'easy'} /><span>{duration(data.minutes)}</span>{lesson && <span>From <a href={`#/lesson/${lesson.id}`}>{lesson.title}</a></span>}{data.passed && <span className="good"><Icon name="check" size={14} />Solved</span>}</p>
       <p className="hint">Write your code in <code>submission.py</code>, then run <code>python check.py</code> in the same folder. Cobalt notices when every check passes. This needs Python with NumPy.</p>
       <Markdown text={data.problem} />
       <details><summary>Hints</summary><Markdown text={data.hints} /></details>
       <details><summary>Solution</summary><Markdown text={`\`\`\`python\n${data.solution}\n\`\`\`\n\n${data.notes}`} /></details>
-      </div><NotePanel item={`exercise/${id}`} title={data.title} /></div>
+      </div><NotePanel item={`exercise/${id}`} title={data.title} />
     </div>
   );
 }

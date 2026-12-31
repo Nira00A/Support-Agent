@@ -55,15 +55,14 @@ export function Lesson({ id }: { id: string }) {
   const needs = lesson.needs.map((n) => content().lessons.get(n)).filter((l) => l !== undefined);
 
   return (
-    <div className="page lesson">
+    <div className="page reading lesson">
       <PageHead title={lesson.title} back="roadmap" detail={`${phase?.title}, lesson ${lesson.number}, ${duration(lesson.minutes)}`}>
         <StarButton kind="lesson" id={id} />
         {progress.passed && !moving && next && <a className="button" href={`#/lesson/${next.id}`}>Next lesson<Icon name="right" /></a>}
         {progress.completed ? <span className="good"><Icon name="check" />Complete</span> : <label className="check"><input type="checkbox" checked={progress.known} onChange={(e) => known.mutate({ id, known: e.target.checked })} />I already know this</label>}
       </PageHead>
       <div className="lesson-summary"><Markdown text={lesson.summary} />{needs.length > 0 && <p className="hint">Builds on {needs.map((n, i) => <span key={n.id}>{i > 0 && ', '}<a href={`#/lesson/${n.id}`}>{n.title}</a></span>)}</p>}</div>
-      <div className="with-note">
-        <div>
+      <div>
       <div ref={head} className="tab-anchor" />
       <Tabs label="Lesson parts" value={tab} panel="panel" onChange={setTab} tabs={tabs.map((t) => ({ id: t.id, label: <><Star on={t.on} />{t.label}</> }))} />
       <div id="panel" role="tabpanel">
@@ -83,9 +82,8 @@ export function Lesson({ id }: { id: string }) {
           <div className="card write-more"><p><b>Want more?</b> Your agent can write new questions from this lesson's text.</p><button type="button" onClick={() => setWriting(true)}>Write more</button></div>
         </div>}
       </div>
-        </div>
-        <NotePanel item={`lesson/${id}`} title={lesson.title} />
       </div>
+      <NotePanel item={`lesson/${id}`} title={lesson.title} />
       {moving && next && <MoveOn to={next} stars={progress.stars} of={data.quiz ? 3 : 2} onStay={() => setMoving(false)} />}
       {writing && <Suspense><ProblemForm lesson={{ id, title: lesson.title }} onClose={() => setWriting(false)} /></Suspense>}
     </div>

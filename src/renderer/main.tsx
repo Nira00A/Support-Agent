@@ -16,7 +16,7 @@ class ErrorScreen extends Component<{ children: ReactNode }, { error: Error | nu
       <main className="problem">
         <h1>This screen stopped working</h1>
         <p>Your saved work is safe. Details: {this.state.error.message}</p>
-        <button type="button" className="primary" onClick={() => { location.hash = '#/today'; location.reload(); }}>Reload Cobalt</button>
+        <button type="button" className="primary" onClick={() => { localStorage.removeItem('panes'); location.hash = '#/today'; location.reload(); }}>Reload Cobalt</button>
       </main>
     );
   }

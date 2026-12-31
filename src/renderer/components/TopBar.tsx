@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { formatDay } from '../../shared/dates.ts';
 import type { SearchHit, TodayView } from '../../shared/types.ts';
 import { call, go, noteRoute, plural, reducedMotion, toast, totalPoints, useAction, useCall, useKey, useTheme } from '../lib.ts';
-import { addressOf, SECTIONS } from '../sections.ts';
+import { CHOOSE, offerSplit } from '../panes.ts';
+import { addressOf, PAGES, SECTIONS } from '../sections.ts';
 import { Flame, Icon, Moon } from './marks.tsx';
 import { Dialog, Inline, useInk } from './ui.tsx';
 
@@ -19,7 +20,7 @@ export function TopBar({ screen, id }: { screen: string; id: string }) {
   return (
     <header className="top">
       <a className="brand" href="#/today"><Moon />Cobalt</a>
-      <nav ref={nav} aria-label="Sections" className={closed ? 'menus-closed' : undefined} onMouseLeave={() => setClosed(false)}>
+      <nav ref={nav} aria-label="Sections" className={closed ? 'menus-closed' : undefined} onMouseEnter={() => setClosed(false)} onMouseLeave={() => setClosed(false)} onAuxClick={() => setClosed(true)} onDragStart={() => setClosed(true)}>
         {SECTIONS.map((n) => {
           const on = n.owns.includes(screen);
           return (
@@ -35,6 +36,7 @@ export function TopBar({ screen, id }: { screen: string; id: string }) {
         <UpdateButton />
         {today && <LevelBar today={today} />}
         <Bell today={today ?? undefined} />
+        <button type="button" className="icon-button split-button" aria-label="Split the window" title="Split the window (Ctrl+\\)" onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); offerSplit({ path: CHOOSE, title: 'Split the window', x: b.right, y: b.bottom + 8 }); }}><Icon name="split" /></button>
         <button type="button" className="icon-button" aria-label="Search" title="Search (Ctrl+K)" onClick={() => setSearching(true)}><Icon name="search" /></button>
         <button type="button" className="icon-button" aria-label={theme === 'dark' ? 'Use the light theme' : 'Use the dark theme'} onClick={() => update.mutate({ theme: theme === 'dark' ? 'light' : 'dark' })}><Icon name="theme" /></button>
       </div>
@@ -139,7 +141,6 @@ function Bell({ today }: { today: TodayView | undefined }) {
   );
 }
 
-const PAGES = SECTIONS.flatMap((s) => (s.pages ?? [{ label: s.label, path: s.path, about: '' }]).map((p) => ({ ...p, section: s.label })));
 const KINDS = { page: 'Page', lesson: 'Lesson', question: 'Question', exercise: 'Exercise', leetcode: 'LeetCode', note: 'Note', course: 'Course' } as const;
 
 function Search({ onClose }: { onClose: () => void }) {

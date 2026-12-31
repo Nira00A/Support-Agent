@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CLUSTER_LEVELS, type MapLevel, type MapStage } from '../../shared/types.ts';
 import { isBehind } from '../../shared/scoring.ts';
-import { currentPlace, duration, reducedMotion, scrolls } from '../lib.ts';
+import { duration, reducedMotion } from '../lib.ts';
+import { scrolls, usePane } from '../panes.ts';
 import { Stars } from './ui.tsx';
 
 const ROW = 132;
@@ -10,6 +11,7 @@ const SWING = [0.5, 1, 0.62, -0.5, -1, -0.62];
 
 /** The winding path. Each lesson is a key, and the cursor marks the one to press next. */
 export function LevelMap({ stages, jump = false, role = '' }: { stages: MapStage[]; jump?: boolean; /** Remembers where the pointer stood on this path, so it can be seen moving on. */ role?: string }) {
+  const { place } = usePane();
   const holder = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(960);
   useLayoutEffect(() => {
@@ -20,7 +22,7 @@ export function LevelMap({ stages, jump = false, role = '' }: { stages: MapStage
     return () => observer.disconnect();
   }, []);
   // With `jump` the first visit opens at the current level. Coming back returns to wherever it was left.
-  useLayoutEffect(() => { if (jump && !scrolls.has(currentPlace())) requestAnimationFrame(() => holder.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: 'center' })); }, [jump]);
+  useLayoutEffect(() => { if (jump && !scrolls.has(place)) requestAnimationFrame(() => holder.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: 'center' })); }, [jump]);
 
   const reach = Math.max(16, Math.min(190, width / 2 - 290));
   let y = 0;

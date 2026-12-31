@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { startOf } from '../shared/scoring.ts';
 import type { Bridge, Input, Method, Results } from '../shared/api.ts';
 import type { ContentIndex, LessonMeta, Level, QuestionMeta } from '../shared/types.ts';
+import { goFrom, usePane } from './panes.ts';
 
 declare global { interface Window { cobalt: Bridge } }
 
@@ -69,35 +70,9 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 
 // ---------- Address ----------
 
-/** Each page in the history has a number, so going back can restore where it was scrolled to. */
-const placeOf = () => (history.state as { place?: number } | null)?.place;
-let place = placeOf() ?? 0;
-let replacing = false;
-export const scrolls = new Map<number, number>();
-export const currentPlace = () => place;
-if (placeOf() === undefined) history.replaceState({ place }, '');
-// Registered before any screen listens, so the direction is known when the new page draws.
-addEventListener('hashchange', () => {
-  const next = placeOf() ?? (replacing ? place : place + 1);
-  replacing = false;
-  if (placeOf() === undefined) { history.replaceState({ place: next }, ''); scrolls.delete(next); }
-  document.documentElement.style.setProperty('--travel', next < place ? '-1' : '1');
-  place = next;
-});
-
-const subscribe = (changed: () => void) => { addEventListener('hashchange', changed); return () => removeEventListener('hashchange', changed); };
-
-export function useRoute(): { screen: string; id: string } {
-  const hash = useSyncExternalStore(subscribe, () => location.hash);
-  const [, screen = '', id = ''] = hash.match(/^#\/([a-z-]*)\/?(.*)$/) ?? [];
-  return { screen: screen || 'today', id: decodeURIComponent(id) };
-}
+export { go, goBack, swap } from './panes.ts';
 /** Opens what an agent finished, unless the owner has gone somewhere else meanwhile. Then it only says so. */
-export const arrive = (from: string, to: string, ready: string) => { if (location.hash.slice(2).split('/')[0] === from) go(to); else toast(ready); };
-export const go = (path: string) => { location.hash = `#/${path}`; };
-/** Changes a tab without adding a step to go back through. */
-export const swap = (path: string) => { if (location.hash !== `#/${path}`) { replacing = true; location.replace(`#/${path}`); } };
-export const goBack = (parent = 'today') => { if (place > 0) history.back(); else swap(parent); };
+export const arrive = (from: string, to: string, ready: string) => { if (!goFrom(from, to)) toast(ready); };
 
 const kept = new Map<string, unknown>();
 /** Leaves something for the next page to start with. */
@@ -213,9 +188,11 @@ export function useTheme(): 'dark' | 'light' {
   );
 }
 
-export function useKey(match: (event: KeyboardEvent) => boolean, run: () => void) {
+/** A key for this page. With several screens open, only the one in use listens, unless told otherwise. */
+export function useKey(match: (event: KeyboardEvent) => boolean, run: () => void, always = false) {
+  const { active } = usePane();
   useEffect(() => {
-    const handler = (event: KeyboardEvent) => { if (match(event)) { event.preventDefault(); run(); } };
+    const handler = (event: KeyboardEvent) => { if ((active || always) && match(event)) { event.preventDefault(); run(); } };
     addEventListener('keydown', handler);
     return () => removeEventListener('keydown', handler);
   });

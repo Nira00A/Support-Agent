@@ -121,14 +121,12 @@ export function HackathonScreen({ id }: { id: string }) {
         {h.url && <button type="button" onClick={() => openLink(h.url)}><Icon name="out" />Open its page</button>}
         {h.joined ? <button type="button" onClick={() => setLeaving(true)}>{h.own ? 'Remove' : 'Leave'}</button> : <button type="button" className="primary" onClick={() => join.mutate({ id, on: true })}>I joined this</button>}
       </PageHead>
-      <div className="with-note">
-        <div className="stack">
-          {(h.prize || h.themes.length > 0) && <p className="facts">{h.prize && <span>Prize: {h.prize}</span>}{h.themes.map((t) => <span key={t} className="chip">{t}</span>)}</p>}
-          {h.joined && <Steps h={h} />}
-          <Ideas h={h} onUse={(i) => flow.current?.add(`${i.title}\n${i.pitch}`)} />
-        </div>
-        <NotePanel item={`hackathon/${id}`} title={h.title} />
+      <div className="stack">
+        {(h.prize || h.themes.length > 0) && <p className="facts">{h.prize && <span>Prize: {h.prize}</span>}{h.themes.map((t) => <span key={t} className="chip">{t}</span>)}</p>}
+        {h.joined && <Steps h={h} />}
+        <Ideas h={h} onUse={(i) => flow.current?.add(`${i.title}\n${i.pitch}`)} />
       </div>
+      <NotePanel item={`hackathon/${id}`} title={h.title} />
       <Suspense><Workflow ref={flow} hackathon={id} /></Suspense>
       {leaving && <Confirm title={h.own ? `Remove ${h.title}?` : `Leave ${h.title}?`} text={h.own ? 'It goes from your list and calendar, with its star, ideas and workflow. Your note stays.' : 'It goes from your calendar. Its steps are kept in case you rejoin, and nothing changes on its site.'} action={h.own ? 'Remove' : 'Leave'} onConfirm={() => { join.mutate({ id, on: false }); if (h.own) goBack('hackathons'); }} onClose={() => setLeaving(false)} />}
     </div>

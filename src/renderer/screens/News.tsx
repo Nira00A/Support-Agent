@@ -66,17 +66,15 @@ export function ArticleScreen({ id }: { id: string }) {
   if (!a) return null;
   const lessons = a.lessons.map((l) => content().lessons.get(l)).filter((l) => l !== undefined);
   return (
-    <div className="page">
+    <div className="page reading">
       <PageHead title={a.title} back={`news/${a.day}`} detail={`${a.source}, ${formatDay(a.day, { day: 'numeric', month: 'long', year: 'numeric' })}`}><StarButton kind="article" id={id} /><button type="button" className="primary" onClick={() => openLink(a.url)}><Icon name="out" />Read it</button></PageHead>
-      <div className="with-note">
-        <div className="stack">
-          {a.summary && <div className="card digest"><b>In short, by AI</b><p>{a.summary}</p></div>}
-          {a.body || a.excerpt ? <div className="article-text">{(a.body || a.excerpt).split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}</div> : <Empty>The source gave no text for this one.</Empty>}
-          {lessons.length > 0 && <section><h2>{plural(lessons.length, 'lesson')} it touches</h2><ul className="rows">{lessons.map((l) => <li key={l.id}><a href={`#/lesson/${l.id}`}><span>{l.title}</span></a></li>)}</ul></section>}
-          <p className="hint">Star it or write a note to keep the full text. Otherwise only the summary stays after 30 days.</p>
-        </div>
-        <NotePanel item={`article/${id}`} title={a.title} />
+      <div className="stack">
+        {a.summary && <div className="card digest"><b>In short, by AI</b><p>{a.summary}</p></div>}
+        {a.body || a.excerpt ? <div className="article-text">{(a.body || a.excerpt).split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}</div> : <Empty>The source gave no text for this one.</Empty>}
+        {lessons.length > 0 && <section><h2>{plural(lessons.length, 'lesson')} it touches</h2><ul className="rows">{lessons.map((l) => <li key={l.id}><a href={`#/lesson/${l.id}`}><span>{l.title}</span></a></li>)}</ul></section>}
+        <p className="hint">Star it or write a note to keep the full text. Otherwise only the summary stays after 30 days.</p>
       </div>
+      <NotePanel item={`article/${id}`} title={a.title} />
     </div>
   );
 }

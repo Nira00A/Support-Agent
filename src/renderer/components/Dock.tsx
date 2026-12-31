@@ -3,6 +3,7 @@ import { AGENTS, type ChatMessage, type ScreenPlace } from '../../shared/types.t
 import { ago, content, DOCK, dockShare, plural, toast, useAction, useCall } from '../lib.ts';
 import { ModelSelect, planLine, whoReads } from './Agents.tsx';
 import { AgentPicker, useAgent } from './AgentTask.tsx';
+import { Edge } from './Edge.tsx';
 import { Markdown } from './LazyMarkdown.tsx';
 import { Icon } from './marks.tsx';
 import { Empty, Inline } from './ui.tsx';
@@ -83,7 +84,7 @@ export function Dock({ open, share, onShare, place, onClose, onBusy }: { open: b
 
   return (
     <section className={`dock ${open ? 'open' : ''} ${full ? 'full' : ''}`} role="dialog" aria-label="Agent" aria-hidden={!open} inert={!open} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
-      {full && <Edge share={share} onShare={onShare} />}
+      {full && <PanelEdge share={share} onShare={onShare} />}
       <header>
         <div><AgentPicker agent={here} disabled={busy} plain /></div>
         <button type="button" className="icon-button" aria-label={full ? 'Small window' : 'Full height'} title={full ? 'Small window' : 'Full height, down the right side'} aria-pressed={full} disabled={!settings} onClick={() => update.mutate({ agentFull: !full })}><Icon name={full ? 'shrink' : 'side'} /></button>
@@ -116,28 +117,14 @@ export function Dock({ open, share, onShare, place, onClose, onBusy }: { open: b
   );
 }
 
-/** The left edge of the panel, which can be dragged, or moved with the arrow keys. */
-function Edge({ share, onShare }: { share: number; onShare: (percent: number) => void }) {
-  const [held, setHeld] = useState(false);
-  const at = useRef(share);
-  // The page is only told where the edge ends up, so that it does not draw itself again for every step on the way.
-  const move = (el: HTMLElement, x: number) => {
-    at.current = dockShare(((innerWidth - x) / innerWidth) * 100);
-    el.closest<HTMLElement>('.shell')!.style.setProperty('--share', `${at.current}vw`);
-  };
-  // In a small window the panel is wider than its share, so a step starts from what is on screen.
-  const step = (el: HTMLElement, key: string) => {
-    const now = (el.parentElement!.offsetWidth / innerWidth) * 100;
-    return { ArrowLeft: now + 2, ArrowRight: now - 2, Home: DOCK.least, End: DOCK.most }[key];
-  };
+/** The left edge of the panel. The page is only told where it ends up, so that it does not draw itself again for every step on the way. */
+function PanelEdge({ share, onShare }: { share: number; onShare: (percent: number) => void }) {
   return (
-    <div className={held ? 'dock-edge held' : 'dock-edge'} role="separator" aria-orientation="vertical" aria-label="Width of the agent" tabIndex={0} title="Drag to change the width. Double-click for the first width."
-      aria-valuenow={Math.round(share)} aria-valuemin={DOCK.least} aria-valuemax={DOCK.most} aria-valuetext={`${Math.round(share)}% of the window`}
-      onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); at.current = share; setHeld(true); }}
-      onPointerMove={(e) => { if (held) move(e.currentTarget, e.clientX); }}
-      onLostPointerCapture={() => { setHeld(false); onShare(at.current); }}
-      onDoubleClick={() => onShare(DOCK.least)}
-      onKeyDown={(e) => { const to = step(e.currentTarget, e.key); if (to === undefined) return; e.preventDefault(); onShare(dockShare(to)); }} />
+    <Edge label="Width of the agent" className="dock-edge" more="ArrowLeft" value={share} least={DOCK.least} most={DOCK.most} first={DOCK.least} unit="% of the window"
+      at={(_, e) => ((innerWidth - e.clientX) / innerWidth) * 100}
+      // In a small window the panel is wider than its share, so a step starts from what is on screen.
+      now={(el) => (el.parentElement!.offsetWidth / innerWidth) * 100}
+      show={(el, percent) => el.closest<HTMLElement>('.shell')!.style.setProperty('--share', `${percent}vw`)} onChange={(percent) => onShare(dockShare(percent))} />
   );
 }
 

@@ -37,8 +37,27 @@ Put `[skip ci]` in the commit message to push without one.
 | Jobs | Every application grouped by job site, your resume shown as you made it, what an agent makes of it, open jobs on the web that fit it, one job checked against it, and LinkedIn posts with a picture |
 | Settings | Role, dates, daily time, theme, editor, data folder and every connected app |
 
-Every lesson, question, video and article has a note. Notes are Markdown files with
-`[[links]]` and `#tags`, so Obsidian can open the same folder.
+Every lesson, question, video and article has a note, in a panel below the page like the
+terminal of a code editor. <kbd>Ctrl</kbd>+<kbd>&#96;</kbd> opens and folds it, and its top edge can be dragged.
+Notes are Markdown files with `[[links]]` and `#tags`, so Obsidian can open the same folder.
+
+## Split screens
+
+Up to four pages can be open at once, in halves and quarters as in Windows.
+
+| To do this | Do this |
+|---|---|
+| Choose the place | Drag any link, such as **Interview** in the bar, over the window. Cobalt suggests a place and shows where it will land |
+| Pick it from a menu | Right-click the link |
+| Let Cobalt place it | Press the mouse wheel on the link |
+| Start with an empty screen | <kbd>Ctrl</kbd>+<kbd>&#92;</kbd>, or the split button in the bar. It suggests pages that go well with what is open |
+| Move a screen | Drag its title bar, or right-click it. Dropped in the middle of another, the two change places |
+| Change the sizes | Drag the line between them. A double-click makes them even |
+| Go to a screen | Click it, or press **Ctrl+1** to **Ctrl+4** |
+
+The bar and the back button work in the screen you are using. A note can have a screen of
+its own, and everything is there again after a restart. The screens hold Cobalt's own
+pages. To put a browser beside them, use the snapping of Windows.
 
 ## Connected apps
 

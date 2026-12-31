@@ -245,20 +245,18 @@ export function QuestionScreen({ id }: { id: string }) {
   const next = queued ?? planned;
   const taught = question.lessons.map((l) => content().lessons.get(l)).filter((l) => l !== undefined);
   return (
-    <div ref={top} className="page">
+    <div ref={top} className="page reading">
       <PageHead title={<Inline text={question.title} />} back="practice">
         <StarButton kind="question" id={id} />
         {lists && lists.length > 0 && <select aria-label="Add to playlist" value="" onChange={(e) => { const l = lists.find((x) => x.id === Number(e.target.value)); if (l) save.mutate({ id: l.id, title: l.title, questions: [...l.questions, id] }); }}><option value="">Add to playlist</option>{lists.map((l) => <option key={l.id} value={l.id} disabled={l.questions.includes(id)}>{l.title}</option>)}</select>}
         {question.origin === 'claude' && <button type="button" onClick={() => setRemoving(true)}>Delete</button>}
       </PageHead>
-      <div className="with-note">
-        <div className="stack">
-          <QuestionCard id={id} onRated={() => setRated(true)} />
-          <div className="actions">{next && <a className={rated ? 'button primary' : 'button'} href={`#/question/${next}`}>{queued ? 'Next question' : "Next in today's plan"}</a>}{rated && <a className="button" href="#/today">Go to Today</a>}</div>
-          {taught.length > 0 && <p className="hint">Taught in {taught.map((l, i) => <span key={l.id}>{i > 0 && ', '}<a href={`#/lesson/${l.id}`}>{l.title}</a></span>)}</p>}
-        </div>
-        <NotePanel item={`question/${id}`} title={question.title.replaceAll('`', '')} />
+      <div className="stack">
+        <QuestionCard id={id} onRated={() => setRated(true)} />
+        <div className="actions">{next && <a className={rated ? 'button primary' : 'button'} href={`#/question/${next}`}>{queued ? 'Next question' : "Next in today's plan"}</a>}{rated && <a className="button" href="#/today">Go to Today</a>}</div>
+        {taught.length > 0 && <p className="hint">Taught in {taught.map((l, i) => <span key={l.id}>{i > 0 && ', '}<a href={`#/lesson/${l.id}`}>{l.title}</a></span>)}</p>}
       </div>
+      <NotePanel item={`question/${id}`} title={question.title.replaceAll('`', '')} />
       {removing && <Confirm title="Delete this problem?" text="It was written for you by AI. Your answers to it stay in your activity." action="Delete problem" onConfirm={() => remove.mutate(id)} onClose={() => setRemoving(false)} />}
     </div>
   );

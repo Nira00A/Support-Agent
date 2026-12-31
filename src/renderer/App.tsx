@@ -1,9 +1,11 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Moon, Robot } from './components/marks.tsx';
 import { Toasts } from './components/ui.tsx';
-import { SectionStrip, TopBar } from './components/TopBar.tsx';
-import { call, content, currentPlace, dockShare, goBack, refresh, scrolls, setIndex, toast, useCall, useKey, useRoute } from './lib.ts';
-import { PARENTS } from './sections.ts';
+import { Panes } from './components/Panes.tsx';
+import { TopBar } from './components/TopBar.tsx';
+import { call, content, dockShare, goBack, refresh, routeOf, setIndex, toast, useCall, useKey } from './lib.ts';
+import { CHOOSE, readPath, useSplit } from './panes.ts';
+import { PARENTS, readPad } from './sections.ts';
 import { Today } from './screens/Today.tsx';
 
 // Only Today is in the first download. The rest arrive as they are opened, and then stay.
@@ -16,6 +18,8 @@ const Courses = load(async () => (await import('./screens/Courses.tsx')).Courses
 const Course = load(async () => (await import('./screens/Courses.tsx')).CourseScreen);
 const VideoLink = load(async () => (await import('./screens/Courses.tsx')).VideoLink);
 const Notes = load(async () => (await import('./screens/Notes.tsx')).Notes);
+const Pad = load(async () => (await import('./screens/Pad.tsx')).Pad);
+const Choose = load(async () => (await import('./screens/Choose.tsx')).Choose);
 const Maps = load(async () => (await import('./screens/Maps.tsx')).Maps);
 const MapEditor = load(async () => (await import('./screens/Maps.tsx')).MapEditor);
 const Practice = load(async () => (await import('./screens/Practice.tsx')).Practice);
@@ -79,8 +83,11 @@ function Ready() {
 }
 
 function Shell() {
-  const { screen, id } = useRoute();
-  const main = useRef<HTMLElement>(null);
+  const { panes, active } = useSplit();
+  // The bar and the agent follow the screen in use.
+  const { screen, id } = readPath(panes.find((p) => p.id === active)!.path);
+  // Beside its page, a note is about that page.
+  const place = screen === 'pad' ? readPath(routeOf(readPad(id).item)) : { screen, id };
   const { data: settings } = useCall('settings.get');
   const full = settings?.agentFull ?? false;
   // A panel down the right side is part of the window, so it is there again after a restart.
@@ -98,47 +105,19 @@ function Shell() {
     addEventListener('mouseup', mouse);
     return () => removeEventListener('mouseup', mouse);
   }, [screen]);
-  // Pages with their own parts, such as Practice and its tabs, stay in place while those change.
-  const page = ['practice', 'roadmap', 'notes', 'news', 'jobs', 'settings', 'posts', 'resumes', 'mistakes'].includes(screen) ? screen : `${screen}/${id}`;
-  useScrollMemory(main, page);
 
   return (
     <div className={full && dock === 'open' ? 'shell beside' : 'shell'} style={{ '--share': `${share}vw` } as React.CSSProperties}>
       <TopBar screen={screen} id={id} />
-      <main ref={main} className={screen === 'map' ? 'canvas-main' : undefined}>
-        <SectionStrip screen={screen} id={id} />
-        <div key={page} className="travel"><Suspense fallback={<div className="page" aria-busy="true" />}><Screen screen={screen} id={id} /></Suspense></div>
-      </main>
-      {dock !== 'never' && <Suspense><Dock open={dock === 'open'} share={share} onShare={setShare} place={{ screen, id }} onClose={() => setDock('closed')} onBusy={setBusy} /></Suspense>}
+      <Panes draw={draw} />
+      {dock !== 'never' && <Suspense><Dock open={dock === 'open'} share={share} onShare={setShare} place={place} onClose={() => setDock('closed')} onBusy={setBusy} /></Suspense>}
       <button type="button" className="bot" aria-label={dock === 'open' ? 'Close agent' : 'Open agent'} aria-expanded={dock === 'open'} title="Agent (Ctrl+J)" onClick={toggle}><Robot busy={busy} /></button>
       <Toasts />
     </div>
   );
 }
 
-/** Puts a page back where it was left. Content that loads late gets a moment to appear first. */
-function useScrollMemory(main: React.RefObject<HTMLElement | null>, page: string) {
-  useEffect(() => {
-    const el = main.current!;
-    const save = () => scrolls.set(currentPlace(), el.scrollTop);
-    el.addEventListener('scroll', save, { passive: true });
-    return () => el.removeEventListener('scroll', save);
-  }, [main]);
-  useLayoutEffect(() => {
-    const el = main.current!;
-    const wanted = scrolls.get(currentPlace()) ?? 0;
-    const until = performance.now() + 700;
-    let frame = 0;
-    const settle = () => {
-      el.scrollTop = wanted;
-      if (Math.abs(el.scrollTop - wanted) > 1 && performance.now() < until) frame = requestAnimationFrame(settle);
-    };
-    settle();
-    const stop = () => cancelAnimationFrame(frame);
-    el.addEventListener('wheel', stop, { passive: true, once: true });
-    return () => { stop(); el.removeEventListener('wheel', stop); };
-  }, [main, page]);
-}
+const draw = (screen: string, id: string) => <Suspense fallback={<div className="page" aria-busy="true" />}><Screen screen={screen} id={id} /></Suspense>;
 
 function Screen({ screen, id }: { screen: string; id: string }) {
   switch (screen) {
@@ -149,6 +128,8 @@ function Screen({ screen, id }: { screen: string; id: string }) {
     case 'course': return <Course id={Number(id)} />;
     case 'video': return <VideoLink id={id} />;
     case 'notes': case 'note': return <Notes id={id} />;
+    case 'pad': return <Pad id={id} />;
+    case CHOOSE: return <Choose />;
     case 'maps': return <Maps />;
     case 'map': return <MapEditor id={id} />;
     case 'practice': return <Practice view={id} />;
