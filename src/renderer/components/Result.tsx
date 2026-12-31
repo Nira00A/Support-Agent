@@ -32,7 +32,7 @@ export function Result({ result }: { result: Assessment }) {
           <h2>Work on</h2>
           {result.gaps.length === 0 ? <p className="muted">No gaps were found.</p> : <>
             <ul className="bullets">{result.gaps.map((g) => <li key={g.title}><b>{g.title}</b> <span className="muted">{content().index.topics.find((t) => t.id === g.topic)?.title}</span><br />{g.detail}</li>)}</ul>
-            <p className="hint">{plural(result.gaps.length, 'gap')} added to your <a href="#/mistakes">mistake notebook</a>, to come back tomorrow.</p>
+            <p className="hint">{plural(result.gaps.length, 'gap')} added to your <a href="#/mistakes/open">mistake notebook</a>, to come back tomorrow.</p>
           </>}
         </section>
       </div>

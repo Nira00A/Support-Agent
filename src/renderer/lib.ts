@@ -2,7 +2,7 @@ import { QueryClient, type Query, useMutation, useMutationState, useQuery, useQu
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { startOf } from '../shared/scoring.ts';
 import type { Bridge, Input, Method, Results } from '../shared/api.ts';
-import type { AgentView, ContentIndex, LessonMeta, Level, QuestionMeta } from '../shared/types.ts';
+import type { ContentIndex, LessonMeta, Level, QuestionMeta } from '../shared/types.ts';
 
 declare global { interface Window { cobalt: Bridge } }
 
@@ -18,14 +18,13 @@ export const queryClient = new QueryClient({
 
 export function useCall<M extends Method>(method: M, ...args: undefined extends Input<M> ? [input?: Input<M>] : [input: Input<M>]) {
   const fixed = method.startsWith('content.');
-  return useQuery({ queryKey: [method, args[0] ?? null], queryFn: async () => (await call(method, ...args)) ?? null, staleTime: fixed ? Infinity : 5_000 });
+  return useQuery({ queryKey: [method, args[0] ?? null], queryFn: async () => (await call(method, ...args)) ?? null, staleTime: fixed ? Infinity : APART.includes(method) ? 300_000 : 5_000 });
 }
 
-/**
- * Everything is local and quick to read, so a change simply refreshes all but the curriculum.
- * Asking an agent starts its program, so one that is connected is left alone.
- */
-const changes = (q: Query) => !String(q.queryKey[0]).startsWith('content.') && !(q.queryKey[0] === 'agent.status' && (q.state.data as AgentView | undefined)?.status.state === 'ready');
+/** Asking who is connected starts four programs, and a resume is a whole file, so these are only read again when there is a reason. */
+const APART: readonly string[] = ['agent.status', 'resumes.file'];
+/** Everything else is local and quick to read, so a change simply refreshes all but the curriculum. */
+const changes = (q: Query) => !String(q.queryKey[0]).startsWith('content.') && !APART.includes(String(q.queryKey[0]));
 export const refresh = () => queryClient.invalidateQueries({ predicate: changes });
 
 export function useAction<M extends Method>(method: M, onDone?: (result: Results[M]) => void) {

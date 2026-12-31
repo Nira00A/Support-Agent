@@ -1,10 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Markdown } from '../components/LazyMarkdown.tsx';
 import { Icon } from '../components/marks.tsx';
+import { MoveOn } from '../components/MoveOn.tsx';
 import { NotePanel } from '../components/NotePanel.tsx';
 import { QuestionCard } from '../components/QuestionCard.tsx';
 import { Quiz } from '../components/Quiz.tsx';
 import { PageHead, Star, StarButton, Tabs } from '../components/ui.tsx';
+import type { LessonMeta } from '../../shared/types.ts';
 import { content, duration, plural, reducedMotion, toast, useAction, useCall, useKept } from '../lib.ts';
 
 const ProblemForm = lazy(async () => ({ default: (await import('../components/ProblemForm.tsx')).ProblemForm }));
@@ -27,10 +29,16 @@ export function Lesson({ id }: { id: string }) {
     head.current?.scrollIntoView();
   }, [tab]);
 
+  // What was earned while this page is open. That is the moment to show the way to the next lesson.
+  const wasPassed = useRef<boolean | undefined>(undefined);
+  const [moving, setMoving] = useState(false);
+  const next = useNextLesson(id);
   const wasComplete = useRef<boolean | undefined>(undefined);
   useEffect(() => {
     if (!progress) return;
-    if (wasComplete.current === false && progress.completed) toast(`Level complete: ${lesson.title}`);
+    if (wasPassed.current === false && progress.passed) setMoving(true);
+    else if (wasComplete.current === false && progress.completed) toast(`Level complete: ${lesson.title}`);
+    wasPassed.current = progress.passed;
     wasComplete.current = progress.completed;
   }, [progress, lesson.title]);
 
@@ -49,8 +57,8 @@ export function Lesson({ id }: { id: string }) {
   return (
     <div className="page lesson">
       <PageHead title={lesson.title} back="roadmap" detail={`${phase?.title}, lesson ${lesson.number}, ${duration(lesson.minutes)}`}>
-        <a className="button" href={`#/revision/${id}`}><Icon name="page" />Revision sheet</a>
         <StarButton kind="lesson" id={id} />
+        {progress.passed && !moving && next && <a className="button" href={`#/lesson/${next.id}`}>Next lesson<Icon name="right" /></a>}
         {progress.completed ? <span className="good"><Icon name="check" />Complete</span> : <label className="check"><input type="checkbox" checked={progress.known} onChange={(e) => known.mutate({ id, known: e.target.checked })} />I already know this</label>}
       </PageHead>
       <div className="lesson-summary"><Markdown text={lesson.summary} />{needs.length > 0 && <p className="hint">Builds on {needs.map((n, i) => <span key={n.id}>{i > 0 && ', '}<a href={`#/lesson/${n.id}`}>{n.title}</a></span>)}</p>}</div>
@@ -78,9 +86,21 @@ export function Lesson({ id }: { id: string }) {
         </div>
         <NotePanel item={`lesson/${id}`} title={lesson.title} />
       </div>
+      {moving && next && <MoveOn to={next} stars={progress.stars} of={data.quiz ? 3 : 2} onStay={() => setMoving(false)} />}
       {writing && <Suspense><ProblemForm lesson={{ id, title: lesson.title }} onClose={() => setWriting(false)} /></Suspense>}
     </div>
   );
+}
+
+/** The lesson the roadmap points at now, or the one after this in its own group when this is not on the path. */
+function useNextLesson(id: string): LessonMeta | undefined {
+  const { data: stages } = useCall('progress.map');
+  const levels = stages?.flatMap((s) => s.levels) ?? [];
+  const pointed = levels.find((l) => l.status === 'current')?.lesson.id;
+  if (pointed && pointed !== id && levels.some((l) => l.lesson.id === id)) return content().lessons.get(pointed);
+  const { lessons } = content().index;
+  const at = lessons.findIndex((l) => l.id === id);
+  return pointed === id ? undefined : lessons[at + 1]?.phase === lessons[at]?.phase ? lessons[at + 1] : content().lessons.get(pointed ?? '');
 }
 
 /** The notes with an outline, and a way back to the section where reading stopped. */

@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
@@ -177,40 +177,7 @@ describe('take-homes', () => {
   });
 });
 
-describe('revision sheets', () => {
-  test('are made from the lesson', () => {
-    const s = setup();
-    const sheet = s.sheets.get(RAG);
-    expect(sheet.by).toBe('lesson');
-    expect(sheet.points.length).toBeGreaterThan(3);
-    expect(sheet.terms[0]).toMatchObject({ term: 'RAG' });
-    expect(sheet.terms[0]!.meaning).toMatch(/^Retrieve relevant documents/);
-    expect(sheet.recall.length).toBeGreaterThan(0);
-    s.sheets.save({ ...sheet, by: 'claude', idea: 'New' });
-    expect(s.sheets.get(RAG).idea).toBe('New');
-    s.sheets.reset(RAG);
-    expect(s.sheets.get(RAG).by).toBe('lesson');
-  });
-  test('almost every lesson on a path has something to revise', () => {
-    const s = setup();
-    const ids = content().index.lessons.map((l) => l.id);
-    const empty = s.sheets.many(ids).filter((x) => x.points.length + x.terms.length + x.recall.length === 0);
-    expect(empty.length).toBeLessThan(ids.length * 0.03);
-  });
-});
-
-describe('projects and readiness', () => {
-  test('each role has a project whose milestones can be proved', () => {
-    const s = setup();
-    expect(s.projects.list().map((p) => p.role).toSorted()).toEqual(content().index.roles.map((r) => r.id).toSorted());
-    s.projects.tick('applied-ai-engineer', 'scope', 'https://example.com/repo');
-    expect(s.projects.get('applied-ai-engineer')).toMatchObject({ startedOn: '2026-12-29', ticks: { scope: { on: '2026-12-29', proof: 'https://example.com/repo' } } });
-    expect(s.activity.day('2026-12-29').map((e) => e.kind)).toEqual(['milestone-done']);
-    s.projects.tick('applied-ai-engineer', 'scope', null);
-    expect(s.activity.day('2026-12-29')).toEqual([]);
-    expect(() => s.projects.tick('applied-ai-engineer', 'nope', 'x')).toThrow();
-  });
-
+describe('readiness', () => {
   test('starts at zero and says so', () => {
     const bars = setup().readiness.get('applied-ai-engineer');
     expect(bars.map((b) => [b.seniority, b.score, b.thin])).toEqual([['junior', 0, true], ['mid', 0, true], ['senior', 0, true]]);
@@ -235,7 +202,7 @@ describe('projects and readiness', () => {
     for (const q of content().index.questions) if (role.topics.includes(q.topic) && q.kind !== 'daily') s.db.run('INSERT INTO answers (question_id, topic, at, rating, text) VALUES (?, ?, ?, ?, ?)', q.id, q.topic, 'x', 'solid', '');
     for (let i = 0; i < 40; i++) s.activity.record('leetcode-solved', `p${i}`, 'P');
     for (const kind of ['mock', 'mock', 'mock', 'design', 'design'] as const) { const id = s.interviews.start({ kind, round: 'technical', topic: '', seniority: 'senior', minutes: 30 }, role.id); s.interviews.answer(id, 'a', 1); s.interviews.end(id); s.interviews.finish(id, graded(5, kind === 'mock' ? AREAS.technical : AREAS.design)); }
-    for (const m of s.projects.get(role.id).milestones) s.projects.tick(role.id, m.id, 'done');
+    const work = s.takeHomes.start({ own: { title: 'T', brief: 'B', answer: 'A' }, minutes: 60, seniority: 'senior' }); writeFileSync(join(s.takeHomes.dir(work), 'rank.py'), 'x'); s.takeHomes.handIn(work); s.takeHomes.finish(work, { ...graded(5, AREAS['take-home']), questions: [] });
     expect(s.readiness.get(role.id).map((b) => b.score)).toEqual([100, 100, 100]);
   });
 });
@@ -317,23 +284,30 @@ describe('resumes', () => {
   });
 });
 
-test('statistics follow how far each application came', () => {
+test('a resume keeps its own file, and what was found out about it goes when the file changes', () => {
   const s = setup();
-  const [linkedin, indeed] = s.applications.platforms();
-  const resume = s.resumes.save({ name: 'General', text: 'x' });
-  const base = { company: 'A', role: 'R', location: '', link: '', contact: '', nextStep: '', nextStepOn: null, notes: '' };
-  const add = (platformId: number, resumeId: number | null = null) => s.applications.save({ ...base, platformId, status: 'applied', appliedOn: '2026-12-20', resumeId });
-  const move = (id: number, status: 'interview' | 'rejected' | 'offer' | 'withdrawn' | 'assessment') => { const a = s.applications.list().find((x) => x.id === id)!; s.applications.save({ ...a, status }); };
-  const first = add(linkedin!.id, resume); add(linkedin!.id); const third = add(indeed!.id); const fourth = add(indeed!.id, resume);
-  s.applications.save({ ...base, platformId: linkedin!.id, status: 'saved', appliedOn: null });
-  move(first, 'interview'); s.goTo('2027-01-05'); move(first, 'rejected');
-  move(third, 'rejected'); move(fourth, 'withdrawn');
-  expect(s.applications.stats()).toMatchObject({
-    sent: 4, replied: 1, interviews: 1, offers: 0, rejected: 2, waiting: 1, daysToReply: 9,
-    sites: [{ name: linkedin!.name, sent: 2, replied: 1, interviews: 1 }, { name: indeed!.name, sent: 2, replied: 0 }], resumes: [{ name: 'General', sent: 2, replied: 1 }],
-  });
-  expect(s.applications.stats().weeks.reduce((n, w) => n + w.sent, 0)).toBe(4);
-  expect(s.resumes.list()[0]!.applications).toBe(2);
-  s.resumes.remove(resume);
-  expect(s.applications.list().every((a) => a.resumeId === null)).toBe(true);
+  const add = (text: string, type: 'txt' | 'pdf', id?: number) => s.resumes.add({ name: 'General', text, type, bytes: Buffer.from(text) }, id);
+  const id = add('First words', 'txt');
+  const path = s.resumes.path(id)!;
+  expect(path).toBe(join(s.db.dir, 'resumes', `${id}.txt`));
+  expect(Buffer.from(s.resumes.bytes(id)!).toString()).toBe('First words');
+  s.resumes.saveStudy(id, { by: 'Claude', day: '2026-12-29', summary: 'S', roles: ['R'], strengths: [], fixes: [] });
+  s.resumes.saveJobs(id, { by: 'Claude', day: '2026-12-29', where: '', list: [] });
+  s.applications.save({ platformId: 1, company: 'A', role: 'R', status: 'applied', appliedOn: '2026-12-01', location: '', link: '', contact: '', nextStep: '', nextStepOn: null, notes: '', resumeId: id });
+  expect(s.resumes.list()).toMatchObject([{ file: 'txt', applications: 1, study: { roles: ['R'] }, jobs: { list: [] } }]);
+
+  expect(add('Second words', 'pdf', id)).toBe(id);
+  expect(existsSync(path)).toBe(false);
+  expect(s.resumes.list()).toMatchObject([{ file: 'pdf', text: 'Second words', study: null, jobs: null }]);
+  s.resumes.remove(id);
+  expect(readdirSync(join(s.db.dir, 'resumes'))).toEqual([]);
+  expect(s.applications.list()[0]!.resumeId).toBeNull();
+});
+
+test('a resume from before files were kept has only its words', () => {
+  const s = setup();
+  s.db.run("INSERT INTO resumes (name, text, added_on) VALUES ('Old', 'Words', '2026-12-01')");
+  const [old] = s.resumes.list();
+  expect(old).toMatchObject({ file: '', study: null, jobs: null });
+  expect(s.resumes.bytes(old!.id)).toBeNull();
 });

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AGENTS, type ChatMessage, type ScreenPlace } from '../../shared/types.ts';
 import { ago, content, plural, toast, useAction, useCall } from '../lib.ts';
-import { AgentSelect, Connect, ModelSelect, planLine, whoReads } from './Agents.tsx';
+import { ModelSelect, planLine, whoReads } from './Agents.tsx';
+import { AgentPicker, useAgent } from './AgentTask.tsx';
 import { Markdown } from './LazyMarkdown.tsx';
 import { Icon } from './marks.tsx';
 import { Empty, Inline } from './ui.tsx';
@@ -19,10 +20,7 @@ const suggestions = ({ screen }: ScreenPlace): string[] => ({
   'take-homes': ['What do reviewers look for?', 'How should I plan my time?'],
   readiness: ['What moves my score fastest?', 'Plan my next 7 days'],
   companies: ['What should I ask them?', 'What am I weakest at for this job?'],
-  projects: ['Help me plan this milestone', 'How do I explain this project?'],
-  revision: ['Quiz me on this sheet', 'Give me an analogy for this'],
   mistakes: ['Why do I keep getting these wrong?', 'Quiz me on my weak points'],
-  statistics: ['What do these numbers tell me?', 'How do I get more replies?'],
   resumes: ['How do I describe my project?', 'Which jobs fit me best?'],
   posts: ['Give me 5 post ideas from this week', 'What makes a post worth reading?'],
   hackathons: ['Which one fits me best?', 'Plan my next hackathon'],
@@ -39,8 +37,8 @@ export function Dock({ open, place, onClose, onBusy }: { open: boolean; place: S
   const [extra, setExtra] = useState<ChatMessage[]>([]);
   const [error, setError] = useState('');
   const { data: settings } = useCall('settings.get');
-  const agent = settings?.agent ?? 'claude';
-  const { data: view, refetch } = useCall('agent.status', agent);
+  const here = useAgent();
+  const { id: agent, view, ready, retry } = here;
   const { data: saved } = useCall('chat.messages', chat ?? 'none');
   const { data: chats } = useCall('chat.list');
   const update = useAction('settings.update');
@@ -53,7 +51,9 @@ export function Dock({ open, place, onClose, onBusy }: { open: boolean; place: S
   const busy = sent !== null;
 
   useEffect(() => onBusy(busy), [busy, onBusy]);
-  useEffect(() => { if (open) { box.current?.focus(); void refetch(); } }, [open, refetch]);
+  useEffect(() => { if (open) box.current?.focus(); }, [open]);
+  // Somebody may have been connected since the last look.
+  useEffect(() => { if (open && here.checked && !ready) retry(); }, [open]);
   useEffect(() => window.cobalt.onEvent((event) => {
     if (!pending.current) return;
     if (event.type === 'chat') setLive((t) => t + event.delta);
@@ -70,28 +70,26 @@ export function Dock({ open, place, onClose, onBusy }: { open: boolean; place: S
       const reply = await send.mutateAsync({ ...(chat ? { chat } : {}), text: question, place });
       setExtra([...messages, { role: 'you', agent, text: question, added: [] }, reply.message]);
       setChat(reply.chat);
-    } catch (e) { setError((e as Error).message); setText(question); }
+    } catch (e) { setError((e as Error).message); setText(question); retry(); }
     pending.current = false;
     setSent(null); setLive('');
-    void refetch();
   };
   const cut = live.indexOf(HIDDEN);
   const shown = cut < 0 ? live : live.slice(0, cut);
   const state = view?.status;
-  const { name, choice } = AGENTS[agent];
+  const { name } = AGENTS[agent];
   const full = settings?.agentFull ?? false;
-  const ready = state?.state === 'ready';
   const start = () => { setChat(null); setExtra([]); setList(false); setError(''); box.current?.focus(); };
 
   return (
     <section className={`dock ${open ? 'open' : ''} ${full ? 'full' : ''}`} role="dialog" aria-label="Agent" aria-hidden={!open} inert={!open} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
       <header>
-        <div>{settings && <AgentSelect settings={settings} disabled={busy} />}</div>
+        <div><AgentPicker agent={here} disabled={busy} plain /></div>
         <button type="button" className="icon-button" aria-label={full ? 'Small window' : 'Full height'} title={full ? 'Small window' : 'Full height, down the right side'} aria-pressed={full} disabled={!settings} onClick={() => update.mutate({ agentFull: !full })}><Icon name={full ? 'shrink' : 'side'} /></button>
         <button type="button" className="icon-button" aria-label="Earlier chats" aria-pressed={list} onClick={() => setList(!list)}><Icon name="chats" /></button>
         <button type="button" className="icon-button" aria-label="New chat" disabled={busy} onClick={start}><Icon name="plus" /></button>
         <button type="button" className="icon-button" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
-        <p className="dock-model"><small className="muted">{planLine(agent, view)}</small>{settings && <ModelSelect agent={agent} settings={settings} status={state} disabled={busy} />}</p>
+        {ready && <p className="dock-model"><small className="muted">{planLine(agent, view)}</small>{settings && <ModelSelect agent={agent} settings={settings} status={state} disabled={busy} />}</p>}
       </header>
       {list ? (
         <div className="dock-log">
@@ -99,7 +97,7 @@ export function Dock({ open, place, onClose, onBusy }: { open: boolean; place: S
         </div>
       ) : (
         <div ref={log} className="dock-log" aria-live="polite">
-          {state && state.state !== 'ready' && <Connect agent={agent} status={state} onRetry={() => void refetch()} />}
+          {here.checked && !ready && <Empty>Claude, GPT, Gemini or a model on this PC can answer here. <a href="#/settings/apps">Choose one in Settings</a>.</Empty>}
           {ready && settings && !settings.agentsTold.includes(agent) && (
             <div className="notice"><p>{agent === 'claude' ? 'Claude can read your progress, plan, applications, notes, calendar, news and the page you are on.' : `With each question, Cobalt gives ${agent === 'local' ? 'the model' : name} the parts that fit it: your progress, plan, applications, notes, calendar, news and the page you are on.`} {whoReads(agent, settings, state)} Cobalt gives it no permission to change files, run commands or browse.</p><div className="actions"><button type="button" className="primary" onClick={() => update.mutate({ agentsTold: [...settings.agentsTold, agent] })}>Got it</button><a href="#/settings/apps">Choose what it reads</a></div></div>
           )}
@@ -110,7 +108,7 @@ export function Dock({ open, place, onClose, onBusy }: { open: boolean; place: S
         </div>
       )}
       <form onSubmit={(e) => { e.preventDefault(); void ask(text); }}>
-        <textarea ref={box} rows={1} aria-label="Message" value={text} disabled={!ready} placeholder={ready ? 'Ask about this page or your plan' : `Connect ${agent === 'local' ? 'a local model' : choice} first`} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void ask(text); } }} />
+        <textarea ref={box} rows={1} aria-label="Message" value={text} disabled={!ready} placeholder={ready ? 'Ask about this page or your plan' : ''} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void ask(text); } }} />
         {busy ? <button type="button" className="icon-button" aria-label="Stop" onClick={() => stop.mutate(undefined)}><Icon name="stop" /></button> : <button type="submit" className="icon-button" aria-label="Send" disabled={!ready || !text.trim()}><Icon name="send" /></button>}
       </form>
     </section>

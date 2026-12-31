@@ -1,14 +1,14 @@
 import { z } from 'zod';
 import {
-  CARD_LAYOUTS, CARD_PALETTES, DESIGN_MINUTES, MOCK_MINUTES, POST_LENGTH, ROUNDS, SENIORITIES, type ApplicationStats, type CompanyPlan, type Interview, type InterviewSummary, type Mistake, type Post, type PostPicture,
-  type Project, type Readiness, type Resume, type ResumeMatch, type Sheet, type TakeHome, type TakeHomeSummary,
+  CARD_LAYOUTS, CARD_PALETTES, DESIGN_MINUTES, MOCK_MINUTES, POST_LENGTH, ROUNDS, SENIORITIES, type CompanyPlan, type Interview, type InterviewSummary, type Mistake, type Post, type PostPicture,
+  type Readiness, type Resume, type ResumeMatch, type TakeHome, type TakeHomeSummary,
 } from './career.ts';
 import type { Day } from './dates.ts';
 import {
   APPLICATION_STATUSES, type ActivityDay, type ActivityEvent, type Application, type ContentIndex, type CustomMap, type CustomMapSummary, type Editor,
   type ExerciseMeta, type ImportResult, type LessonMeta, type LessonProgress, type MapStage, type MoveCheck, type Platform, type Question, type QuestionMeta, type QuizQuestion,
   type QuizResult, type Rating, type SearchHit, type Settings, type StorageState, type TodayView, type TopicStrength, PROBLEM_KINDS, ITEM_KINDS,
-  type AppEvent, type Article, type CalendarItem, type ChatMessage, type ChatSummary, type AgentView, AGENT_IDS, type Course, type Edition, type Focus, type Hackathon,
+  type AppEvent, type Article, type CalendarItem, type ChatMessage, type ChatSummary, type AgentsView, type StackItem, AGENT_IDS, AGAIN_KINDS, type Course, type Edition, type Focus, type Hackathon,
   type LeetProblem, type LeetState, type NewsState, type Note, type NoteGraph, type NoteSaved, type NoteSummary, type OwnEvent, type Playlist, type SourceState, type SyncState, type UpdateState, type Workflow, CARD_COLORS,
 } from './types.ts';
 
@@ -32,7 +32,7 @@ const itemKey = z.string().max(400).refine((k) => k === '' || ITEM_KINDS.some((k
 const videoId = z.string().regex(/^[\w-]{11}$/, 'That is not a YouTube video.');
 const title = (max = 200) => z.string().trim().min(1, 'Give it a name first.').max(max);
 const seconds = z.number().min(0).max(1_000_000);
-const starKind = z.enum(['question', 'article', 'lesson', 'hackathon']);
+const starKind = z.enum([...AGAIN_KINDS, 'article', 'hackathon']);
 const colour = z.enum(['blue', 'green', 'orange', 'red', 'violet', 'grey']);
 
 const customMap = z.object({
@@ -58,7 +58,7 @@ const picture = z.discriminatedUnion('type', [
 /** A picture as text. The main process checks what it really holds. */
 const imageData = z.string().startsWith('data:image/').max(17_000_000, 'That picture is larger than 12 MB.');
 /** What an agent can be busy with, one of each at a time. */
-export const JOBS = ['problems', 'interview', 'take-home', 'sheet', 'company', 'match', 'post'] as const;
+export const JOBS = ['problems', 'interview', 'take-home', 'company', 'match', 'resume', 'jobs', 'post'] as const;
 
 /** Every call the interface can make. The main process checks each input against this list. */
 export const API = {
@@ -85,7 +85,7 @@ export const API = {
     onboarded: z.boolean(), role: id, maxLevel: level, interviewOn: day.nullable(), minutesPerDay: z.int().min(10).max(960), theme: z.enum(['dark', 'light']),
     editor: text(1000), claudePath: z.literal(''), gptPath: z.literal(''), geminiPath: z.literal(''), agent: z.enum(AGENT_IDS), agentModel: z.partialRecord(z.enum(AGENT_IDS), z.string().max(200).regex(/^([\w][\w.:/-]*)?$/)), agentFull: z.boolean(), foundations: z.array(id).max(100), leetcodeInPlan: z.boolean(), paths: z.array(id).max(50), newsOn: z.boolean(), newsSummaries: z.boolean(), updatesOn: z.boolean(),
     hackathonsOn: z.boolean(), hackathonIdeas: z.boolean(), claudeNotes: z.boolean(), claudeJobs: z.boolean(), agentsTold: z.array(z.enum(AGENT_IDS)).max(10),
-    shareName: text(120), shareHeadline: text(200), shareLink: z.union([z.literal(''), z.url({ protocol: /^https$/, hostname: /(^|\.)linkedin\.com$/ })], 'Paste the address of your LinkedIn profile.'),
+    shareName: text(120), shareHeadline: text(200), shareLink: z.union([z.literal(''), z.url({ protocol: /^https$/, hostname: /(^|\.)linkedin\.com$/ })], 'Paste the address of your LinkedIn profile.'), jobsWhere: text(120),
   }).partial(),
 
   'content.index': none,
@@ -153,7 +153,9 @@ export const API = {
   'notes.openFolder': none,
 
   'stars.list': starKind,
-  'stars.set': z.object({ kind: starKind, ref: id, on: z.boolean() }),
+  /** `days` is when it comes back, for things to do again. */
+  'stars.set': z.object({ kind: starKind, ref: id, on: z.boolean(), days: z.int().min(1).max(60).optional() }),
+  'stars.stack': none,
   'playlists.list': none,
   'playlists.save': z.object({ id: rowId.optional(), title: title(), questions: z.array(id).max(2000) }),
   'playlists.remove': rowId,
@@ -209,7 +211,7 @@ export const API = {
   'news.search': text(200),
   'news.refresh': none,
 
-  'agent.status': z.enum(AGENT_IDS),
+  'agent.status': none,
   'agent.pick': z.enum(['claude', 'gpt', 'gemini']),
   'chat.list': none,
   'chat.messages': id,
@@ -252,16 +254,6 @@ export const API = {
   'takeHomes.review': rowId,
   'takeHomes.remove': rowId,
 
-  'sheets.get': z.array(id).min(1).max(120),
-  'sheets.write': id,
-  'sheets.reset': id,
-  'sheets.savePdf': title(120),
-
-  'projects.list': none,
-  'projects.start': id,
-  'projects.link': z.object({ role: id, link: z.union([z.literal(''), z.url({ protocol: /^https?$/ })], 'Paste the full address, with https://.') }),
-  'projects.tick': z.object({ role: id, milestone: id, proof: z.string().trim().min(3, 'Write down what proves it, such as a link or a number.').max(4000).nullable() }),
-
   'companies.list': none,
   'companies.write': z.object({ company: title(120), posting, seniority, interviewOn: day.nullable() }),
   'companies.tick': z.object({ id: rowId, task: z.string().regex(/^\d{1,2}\.\d$/), on: z.boolean() }),
@@ -269,13 +261,17 @@ export const API = {
   'companies.remove': rowId,
 
   'resumes.list': none,
-  'resumes.read': none,
-  'resumes.save': z.object({ id: rowId.optional(), name: title(120), text: z.string().trim().min(100, 'Paste the whole resume.').max(40_000) }),
+  /** Asks for a file. With a number, it takes the place of that resume. */
+  'resumes.add': rowId.optional(),
+  'resumes.rename': z.object({ id: rowId, name: title(120) }),
+  'resumes.file': rowId,
+  'resumes.open': rowId,
+  'resumes.study': rowId,
+  'resumes.jobs': z.object({ id: rowId, where: text(120) }),
   'resumes.remove': rowId,
   'resumes.matches': none,
   'resumes.match': z.object({ resume: rowId, posting }),
   'resumes.removeMatch': rowId,
-  'applications.stats': none,
 
   'posts.list': none,
   'posts.learned': day,
@@ -384,6 +380,7 @@ export interface Results {
 
   'stars.list': string[];
   'stars.set': void;
+  'stars.stack': StackItem[];
   'playlists.list': Playlist[];
   'playlists.save': number;
   'playlists.remove': void;
@@ -439,7 +436,7 @@ export interface Results {
   'news.search': Article[];
   'news.refresh': void;
 
-  'agent.status': AgentView;
+  'agent.status': AgentsView;
   'agent.pick': void;
   'chat.list': ChatSummary[];
   'chat.messages': ChatMessage[];
@@ -479,16 +476,6 @@ export interface Results {
   'takeHomes.review': void;
   'takeHomes.remove': void;
 
-  'sheets.get': Sheet[];
-  'sheets.write': void;
-  'sheets.reset': void;
-  'sheets.savePdf': string | null;
-
-  'projects.list': Project[];
-  'projects.start': void;
-  'projects.link': void;
-  'projects.tick': void;
-
   'companies.list': CompanyPlan[];
   'companies.write': number;
   'companies.tick': void;
@@ -496,13 +483,16 @@ export interface Results {
   'companies.remove': void;
 
   'resumes.list': Resume[];
-  'resumes.read': { name: string; text: string } | null;
-  'resumes.save': number;
+  'resumes.add': number | null;
+  'resumes.rename': void;
+  'resumes.file': Uint8Array | null;
+  'resumes.open': void;
+  'resumes.study': void;
+  'resumes.jobs': void;
   'resumes.remove': void;
   'resumes.matches': ResumeMatch[];
   'resumes.match': number;
   'resumes.removeMatch': void;
-  'applications.stats': ApplicationStats;
 
   'posts.list': Post[];
   'posts.learned': { day: Day; text: string }[];

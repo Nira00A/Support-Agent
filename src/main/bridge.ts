@@ -10,7 +10,7 @@ import { listBackups } from './services/database.ts';
 import { checkEditor, detectEditors, openInEditor } from './services/exercises.ts';
 import type { AppUpdates } from './services/app-updates.ts';
 import type { Secrets } from './services/secrets.ts';
-import { AGENTS } from '../shared/types.ts';
+import { AGENT_IDS, AGENTS, type AgentId, type AgentView } from '../shared/types.ts';
 import type { Agents } from './services/agents.ts';
 import { YOUTUBE_EMBED } from './protocol.ts';
 import type { Session } from './session.ts';
@@ -160,7 +160,7 @@ export function registerBridge({ session, agents, secrets, updates }: { session:
 
     'maps.list': () => {
       const progress = s().learning.allProgress(session.content.index.lessons.map((l) => l.id));
-      return s().roadmaps.list((id) => Boolean(progress.get(id)?.completed || progress.get(id)?.known));
+      return s().roadmaps.list((id) => Boolean(progress.get(id)?.passed || progress.get(id)?.known));
     },
     'maps.get': (id) => s().roadmaps.get(id),
     'maps.create': ({ title, fromPath }) => s().roadmaps.create(title, fromPath ? s().learning.map(settings()) : []),
@@ -211,7 +211,8 @@ export function registerBridge({ session, agents, secrets, updates }: { session:
     },
 
     'stars.list': (kind) => s().collections.stars(kind),
-    'stars.set': ({ kind, ref, on }) => s().collections.star(kind, ref, on),
+    'stars.set': ({ kind, ref, on, days }) => s().collections.star(kind, ref, on, days),
+    'stars.stack': () => s().collections.stack(),
     'playlists.list': () => s().collections.playlists(),
     'playlists.save': (input) => s().collections.savePlaylist(input),
     'playlists.remove': (id) => s().collections.removePlaylist(id),
@@ -277,10 +278,13 @@ export function registerBridge({ session, agents, secrets, updates }: { session:
     'news.search': (text) => s().news.search(text),
     'news.refresh': () => online().refresh('news'),
 
-    'agent.status': async (id) => ({
-      status: await agents.get(id).status(), usage: agents.get(id).usage,
-      callsToday: s().db.get<{ n: number }>('SELECT COUNT(*) AS n FROM claude_calls WHERE day = ? AND agent = ?', s().today.today(), id)!.n,
-    }),
+    'agent.status': async () => {
+      const calls = new Map(s().db.all<{ agent: AgentId; n: number }>('SELECT agent, COUNT(*) AS n FROM claude_calls WHERE day = ? GROUP BY agent', s().today.today()).map((r) => [r.agent, r.n]));
+      const views = await Promise.all(AGENT_IDS.map(async (id) => [id, { status: await agents.status(id), searches: Boolean(agents.get(id).search), usage: agents.get(id).usage, callsToday: calls.get(id) ?? 0 }] as const));
+      const all = Object.fromEntries(views) as Record<AgentId, AgentView>;
+      const { id } = agents.current();
+      return { current: all[id].status.state === 'ready' ? id : null, all };
+    },
     'agent.pick': async (id) => {
       const file = await pick({ title: `Choose the ${AGENTS[id].program} program`, properties: ['openFile'], ...(process.platform === 'win32' ? { filters: [{ name: 'Programs', extensions: ['exe'] }] } : {}) });
       if (!file) return;
@@ -333,21 +337,6 @@ export function registerBridge({ session, agents, secrets, updates }: { session:
     'takeHomes.review': (id) => work('take-home', (signal) => coach().reviewTakeHome(id, signal)),
     'takeHomes.remove': (id) => s().takeHomes.remove(id),
 
-    'sheets.get': (lessons) => s().sheets.many(lessons),
-    'sheets.write': async (lesson) => { await work('sheet', (signal) => coach().writeSheet(lesson, signal)); },
-    'sheets.reset': (lesson) => s().sheets.reset(lesson),
-    'sheets.savePdf': async (title) => {
-      const file = await saveAs('Save revision sheets', `${title.replace(/[^\p{L}\p{N} -]+/gu, '').trim() || 'revision'}.pdf`, 'pdf');
-      if (!file) return null;
-      writeFileAtomic(file, await getWindow()!.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { top: 0, bottom: 0, left: 0, right: 0 } }));
-      return file;
-    },
-
-    'projects.list': () => s().projects.list(),
-    'projects.start': (role) => s().projects.start(role),
-    'projects.link': ({ role, link }) => s().projects.link(role, link),
-    'projects.tick': ({ role, milestone, proof }) => s().projects.tick(role, milestone, proof),
-
     'companies.list': () => s().companies.list(),
     'companies.write': (input) => work('company', (signal) => coach().writePlan(input, signal)),
     'companies.tick': ({ id, task, on }) => s().companies.tick(id, task, on),
@@ -355,16 +344,19 @@ export function registerBridge({ session, agents, secrets, updates }: { session:
     'companies.remove': (id) => s().companies.remove(id),
 
     'resumes.list': () => s().resumes.list(),
-    'resumes.read': async () => {
+    'resumes.add': async (id) => {
       const file = await pick({ title: 'Choose your resume', properties: ['openFile'], filters: [{ name: 'Resume', extensions: RESUME_TYPES }] });
-      return file ? readResume(file) : null;
+      return file ? s().resumes.add(await readResume(file), id) : null;
     },
-    'resumes.save': (input) => s().resumes.save(input),
+    'resumes.rename': ({ id, name }) => s().resumes.rename(id, name),
+    'resumes.file': (id) => s().resumes.bytes(id),
+    'resumes.open': async (id) => { const path = s().resumes.path(id); if (path) await show(path); },
+    'resumes.study': (id) => work('resume', (signal) => coach().studyResume(id, signal)),
+    'resumes.jobs': ({ id, where }) => { s().settings.update({ jobsWhere: where.trim() }); return work('jobs', (signal) => coach().findJobs({ id, where }, signal)); },
     'resumes.remove': (id) => s().resumes.remove(id),
     'resumes.matches': () => s().resumes.matches(),
     'resumes.match': (input) => work('match', (signal) => coach().matchResume(input, signal)),
     'resumes.removeMatch': (id) => s().resumes.removeMatch(id),
-    'applications.stats': () => s().applications.stats(),
 
     'posts.list': () => s().posts.list(),
     'posts.learned': (since) => coach().learned(since),

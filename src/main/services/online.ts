@@ -3,7 +3,6 @@ import type { AppEvent, LeetState, NewsState, SyncState } from '../../shared/typ
 import { Assistant } from './assistant.ts';
 import { Coach } from './coach.ts';
 import type { Agents } from './agents.ts';
-import { AgentError } from './cli.ts';
 import type { Fetcher } from './fetcher.ts';
 import { HttpError } from './fetcher.ts';
 import type { Services } from './index.ts';
@@ -185,9 +184,8 @@ export class Online {
       if (fresh.length) jobs.push(['ideas', () => this.assistant.ideas(fresh, 1, this.signal, 1)]);
     }
     if (jobs.length === 0 || this.signal.aborted) return;
-    const status = await this.#p.agents.current().status();
-    if (this.signal.aborted) return;
-    for (const [source, job] of jobs) await this.#guard(source, async () => { if (status.state !== 'ready') throw new AgentError(status.message); await job(); });
+    if (!await this.#p.agents.ready() || this.signal.aborted) return;
+    for (const [source, job] of jobs) await this.#guard(source, job);
   }
 
   // ---------- YouTube ----------

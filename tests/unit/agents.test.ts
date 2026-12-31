@@ -25,7 +25,7 @@ function start(agent: AgentId, env: Record<string, string> = {}, local?: string)
   const logged: string[] = [];
   s.settings.update({ agent });
   const agents = new Agents({
-    settings: () => s.settings.get(), log: (id, kind, ok) => logged.push(`${id} ${kind} ${ok}`), stand: { gpt: join(fixtures, 'fake-codex.mjs'), gemini: join(fixtures, 'fake-agy.mjs'), local },
+    settings: () => s.settings.get(), log: (id, kind, ok) => logged.push(`${id} ${kind} ${ok}`), stand: { claude: join(fixtures, '..', 'claude', 'fake-claude.mjs'), gpt: join(fixtures, 'fake-codex.mjs'), gemini: join(fixtures, 'fake-agy.mjs'), local },
     env: { ...process.env, OPENAI_API_KEY: 'x', CODEX_API_KEY: 'x', GEMINI_API_KEY: 'x', GOOGLE_API_KEY: 'x', FAKE_LOG: log, ...env },
   });
   closing.push(() => agents.stop());
@@ -168,4 +168,23 @@ it('finds the programs where their installers put them', () => {
   expect(findCodex(env, at('C:\\Tools\\codex.exe'), true)).toBeTruthy();
   expect(findAntigravity(env, at('C:\\L\\agy\\bin\\agy.exe'), true)).toBeTruthy();
   expect(findAntigravity(env, () => false, true)).toBeNull();
+});
+
+describe('who answers', () => {
+  it('another connected agent takes over while the chosen one is not there', async () => {
+    const { agents } = start('gemini', { FAKE_AGY: 'signed-out' }, 'http://127.0.0.1:9');
+    // Nothing is known yet, so the choice stands.
+    expect(agents.current().id).toBe('gemini');
+    expect((await agents.ready())!.id).toBe('claude');
+    expect(agents.current().id).toBe('claude');
+  });
+  it('nobody is there, and that is no error', async () => {
+    const { agents } = start('claude', { FAKE_CLAUDE: 'signed-out', FAKE_CODEX: 'signed-out', FAKE_AGY: 'signed-out' }, 'http://127.0.0.1:9');
+    expect(await agents.ready()).toBeNull();
+    expect(agents.current().id).toBe('claude');
+  });
+  it('only Claude and GPT can search the web', () => {
+    const { agents } = start('claude');
+    expect((['claude', 'gpt', 'gemini', 'local'] as const).filter((id) => agents.get(id).search)).toEqual(['claude', 'gpt']);
+  });
 });

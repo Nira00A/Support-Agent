@@ -1,8 +1,6 @@
-import { formatDay } from '../../shared/dates.ts';
-import type { Forecast, PlanItem, TodayView } from '../../shared/types.ts';
+import { daysBetween, formatDay } from '../../shared/dates.ts';
+import type { Forecast, PlanItem, StackItem, TodayView } from '../../shared/types.ts';
 import { PathSelect } from '../components/MyPaths.tsx';
-import { DailyBanner } from '../components/DailyBanner.tsx';
-import { Icon } from '../components/marks.tsx';
 import { SideColumn } from '../components/SideColumn.tsx';
 import { Empty, Inline, Meter, PageHead } from '../components/ui.tsx';
 import { content, duration, plural, toast, useAction, useCall } from '../lib.ts';
@@ -29,7 +27,6 @@ export function Today() {
       <div className="with-side">
         <div className="stack">
           <Next data={data} />
-          <DailyBanner hideable={false} />
           <section className="card">
             <header className="section-head">
               <h2>Plan</h2>
@@ -37,6 +34,7 @@ export function Today() {
               <button type="button" className="quiet" onClick={() => replan.mutate(undefined)}>Rebuild</button>
             </header>
             <Meter value={items.length ? items.filter((i) => i.done).length / items.length : 1} color="green" label="Today's plan" />
+            <Again items={data.again} />
             {items.length === 0 && <Empty>Nothing is planned. Everything is finished.</Empty>}
             {GROUPS.map(([name, kinds]) => {
               const group = items.filter((i) => kinds.includes(i.kind));
@@ -48,20 +46,13 @@ export function Today() {
                 </li>
               ))}</ul></div>;
             })}
+            <DailyLine item={data.items.find((i) => i.kind === 'daily')} />
             <Journey place={data.place} />
             <Outlook forecast={data.forecast} daysLeft={data.daysLeft} />
-            <p className="hint">Each day has the next lesson from the start of your path and one from the core of the role. <a href="#/roadmap">See the whole path</a>.</p>
           </section>
-          <div className="trio"><Weak count={data.weakPoints} /><ReadyCard role={role.id} title={role.title} /><Share done={items.some((i) => i.done)} /></div>
-          <div className="pair even"><Deadline /><NewsCard /></div>
-          {data.nextSteps.length > 0 && (
-            <section className="card">
-              <header className="section-head"><h2>Job next steps</h2></header>
-              <ul className="rows">{data.nextSteps.map((s) => <li key={s.id}><a href={`#/jobs/${s.id}`}><span><strong>{s.company}</strong> {s.text}</span><span className={s.overdue ? 'late' : 'muted'}>{s.overdue ? `Was due ${formatDay(s.day)}` : formatDay(s.day)}</span></a></li>)}</ul>
-            </section>
-          )}
+          <Coming data={data} />
         </div>
-        <SideColumn />
+        <SideColumn page="today" />
       </div>
     </div>
   );
@@ -72,7 +63,7 @@ function Next({ data }: { data: TodayView }) {
   const order: PlanItem['kind'][] = ['lesson', 'review', 'leetcode-review', 'leetcode', 'question', 'daily'];
   const item = data.items.filter((i) => !i.done).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))[0];
   if (!item && data.items.length === 0) return null;
-  if (!item) return <section className="next-up all-done" aria-label="Next"><div><small>Done for today</small><h2>Every part of the plan is finished</h2><p>Use what is left of the day for a mock interview, or rest.</p></div><a className="button" href="#/mock">Mock interview</a></section>;
+  if (!item) return <section className="next-up all-done" aria-label="Next"><div><small>Done for today</small><h2>Every part of the plan is finished</h2><p>Use what is left of the day for a mock interview, tell people what you learned, or rest.</p></div><a className="button" href="#/posts">Write a post</a><a className="button" href="#/mock">Mock interview</a></section>;
   const summary = item.kind === 'lesson' ? content().lessons.get(item.id)?.summary : undefined;
   return (
     <section className="next-up" aria-label="Next">
@@ -82,15 +73,44 @@ function Next({ data }: { data: TodayView }) {
   );
 }
 
-const Weak = ({ count }: { count: number }) => <a className="card link-card" href="#/mistakes"><small>Mistakes</small><b>{count ? `${plural(count, 'weak point')} to go over` : 'Nothing to go over'}</b><span className="muted">{count ? 'Say each one from memory first.' : 'What goes wrong comes back here.'}</span></a>;
-
-function ReadyCard({ role, title }: { role: string; title: string }) {
-  const { data } = useCall('readiness.get', role);
-  const mid = data?.find((r) => r.seniority === 'mid');
-  return <a className="card link-card" href="#/readiness"><small>Readiness</small><b>{mid ? `${mid.score} of 100 for mid-level` : 'Counting'}</b><span className="muted">{title}</span><Meter value={(mid?.score ?? 0) / 100} label="Readiness" /></a>;
+/** What was starred a few days ago and is due now. Ticking one off takes its star away. */
+function Again({ items }: { items: StackItem[] }) {
+  const set = useAction('stars.set', () => toast('Done. The star is removed.'));
+  if (items.length === 0) return null;
+  return (
+    <div className="plan-group"><h3>Do again</h3><ul className="plan">{items.slice(0, 5).map((i) => (
+      <li key={i.kind + i.ref}>
+        <input type="checkbox" checked={false} aria-label={`${i.title} done again`} title="Tick it once you have done it again" onChange={() => set.mutate({ kind: i.kind, ref: i.ref, on: false })} />
+        <a href={`#/${i.route}`}><span><Inline text={i.title} /></span><span className="muted">Starred {formatDay(i.addedOn, { day: 'numeric', month: 'short' })}</span></a>
+      </li>
+    ))}</ul>{items.length > 5 && <p className="hint"><a href="#/mistakes/again">{items.length - 5} more</a></p>}</div>
+  );
 }
 
-const Share = ({ done }: { done: boolean }) => <a className="card link-card" href="#/posts"><small>LinkedIn</small><b>{done ? 'Share what you learned today' : 'Share something you learned'}</b><span className="muted">Text and picture written for you.</span></a>;
+function DailyLine({ item }: { item: TodayView['items'][number] | undefined }) {
+  if (!item) return null;
+  return (
+    <div className="plan-group"><h3>Daily question</h3><ul className="plan">
+      <li className={item.done ? 'done' : undefined}><input type="checkbox" checked={item.done} disabled aria-label={`${item.title} done`} title="Ticks itself once you answer" /><a href={`#/question/${item.id}`}><span><Inline text={item.title} /></span><span className="muted">{duration(item.minutes)}</span></a></li>
+    </ul></div>
+  );
+}
+
+/** Hackathon deadlines and job steps in one list, the soonest first. Nothing when there are none. */
+function Coming({ data }: { data: TodayView }) {
+  const rows = [
+    ...data.deadlines.map((d) => ({ key: `h${d.id}`, href: `#/hackathons/${d.id}`, what: d.title, about: 'Hackathon', left: d.daysLeft })),
+    ...data.nextSteps.map((s) => ({ key: `j${s.id}`, href: `#/jobs/${s.id}`, what: s.company, about: s.text || 'Next step', left: daysBetween(data.day, s.day) })),
+  ].sort((a, b) => a.left - b.left);
+  if (rows.length === 0) return null;
+  const when = (left: number) => (left < 0 ? `Was due ${plural(-left, 'day')} ago` : left === 0 ? 'Today' : left === 1 ? 'Tomorrow' : `In ${left} days`);
+  return (
+    <section className="card">
+      <header className="section-head"><h2>Coming up</h2><a href="#/calendar">Calendar</a></header>
+      <ul className="rows">{rows.map((r) => <li key={r.key}><a href={r.href}><span><strong>{r.what}</strong> <span className="muted">{r.about}</span></span><span className={r.left < 2 ? 'late' : 'muted'}>{when(r.left)}</span></a></li>)}</ul>
+    </section>
+  );
+}
 
 /** The path as one line, a piece for each group of lessons, as wide as the group is long. */
 function Journey({ place }: { place: TodayView['place'] }) {
@@ -110,25 +130,6 @@ function headline({ day, daysLeft, streak }: TodayView): string {
   const date = formatDay(day, { weekday: 'long', day: 'numeric', month: 'long' });
   const interview = daysLeft === null || daysLeft < 0 ? '' : daysLeft === 0 ? ', your interview day' : `, ${plural(daysLeft, 'day')} to your interview`;
   return `${date}${interview}. ${streak > 0 ? `You have studied ${plural(streak, 'day')} in a row.` : 'Finish one thing to start a streak.'}`;
-}
-
-function Deadline() {
-  const { data } = useCall('hackathons.list');
-  const { data: today } = useCall('today.get');
-  const next = data?.find((h) => h.joined && today && h.endsOn >= today.day);
-  if (!next || !today) return <a className="card link-card" href="#/hackathons"><small>Hackathons</small><b>{data?.length ? `${data.length} open now` : 'Find one to join'}</b><span className="muted">The ones you join appear here with their deadline.</span></a>;
-  const days = Math.round((Date.parse(next.endsOn) - Date.parse(today.day)) / 86_400_000);
-  const done = next.steps.filter((s) => s.done).length;
-  return <a className="card link-card" href={`#/hackathons/${next.id}`}><small>Next deadline</small><b>{next.title}</b><span className={days <= 3 ? 'late' : 'muted'}>{days === 0 ? 'Ends today' : `${plural(days, 'day')} left`}, {done} of {plural(next.steps.length, 'step')} done</span><Meter value={next.steps.length ? done / next.steps.length : 0} color="blue" /></a>;
-}
-
-function NewsCard() {
-  const { data } = useCall('news.state');
-  const latest = data?.days[0];
-  return (
-    <a className="card link-card" href="#/news"><small>News</small><b>{latest ? `${plural(latest.count, 'story', 'stories')} from ${formatDay(latest.day, { day: 'numeric', month: 'long' })}` : data?.running ? 'Fetching the first edition' : 'No edition yet'}</b>
-      <span className="muted">{data?.running ? <><Icon name="refresh" size={13} /> Updating</> : data?.nextAt ? `Next update after ${new Date(data.nextAt).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Updates once every 24 hours.'}</span></a>
-  );
 }
 
 function Outlook({ forecast: f, daysLeft }: { forecast: Forecast; daysLeft: number | null }) {

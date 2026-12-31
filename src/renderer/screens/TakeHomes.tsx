@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { SENIORITY_NAMES, type Seniority, type TakeHomeSummary } from '../../shared/career.ts';
 import type { QuestionMeta } from '../../shared/types.ts';
-import { Busy, NeedsAgent, useAgent } from '../components/AgentTask.tsx';
+import { AgentPicker, Busy, useAgent } from '../components/AgentTask.tsx';
 import { Markdown } from '../components/LazyMarkdown.tsx';
 import { Icon } from '../components/marks.tsx';
 import { Result, toneOf } from '../components/Result.tsx';
@@ -64,11 +64,11 @@ function Start({ of, onClose }: { of: QuestionMeta | null; onClose: () => void }
     <Dialog title={of ? of.title.replaceAll('`', '') : 'A new take-home'} onClose={onClose}>
       {writing && own ? <Busy job="take-home">{agent.name} is writing your assignment. This can take a minute or two.</Busy> : (
         <form className="fields" onSubmit={(e) => { e.preventDefault(); start.mutate({ ...(of ? { question: of.id } : { about }), minutes, seniority }); }}>
-          {own && <NeedsAgent agent={agent} />}
+          
           {own && <label>What should it be about? (optional)<input autoFocus value={about} placeholder="Ranking support tickets, evaluating a summariser" onChange={(e) => setAbout(e.target.value)} /></label>}
           <div><span className="label">Reviewed as</span><Choice label="Reviewed as" value={seniority} options={levels} onChange={setSeniority} /></div>
           <div><span className="label">Time</span><Choice label="Time" value={minutes} options={LENGTHS.map((l) => ({ value: l, label: lengthName(l) }))} onChange={setMinutes} /></div>
-          <div className="actions"><button type="submit" className="primary" disabled={start.isPending || (own && !agent.ready)}>{own ? 'Write it and start the clock' : 'Start the clock'}</button>{own && <span className="muted">{agent.cost}</span>}</div>
+          <div className="actions"><button type="submit" className="primary" disabled={start.isPending || (own && !agent.ready)}>{own ? 'Write it and start the clock' : 'Start the clock'}</button>{own && <AgentPicker agent={agent} />}</div>
         </form>
       )}
     </Dialog>
@@ -116,7 +116,7 @@ export function TakeHomeScreen({ id }: { id: number }) {
         <div className="stack">
           {data.status === 'handed-in' && (reviewing
             ? <section className="card"><Busy job="take-home">{agent.name} is reading your files. This can take a few minutes.</Busy></section>
-            : <section className="card finish"><h2>Ready for review</h2><p>{agent.name} reads {plural(data.files.length, 'file')} and reviews them like the hiring team would. It cannot run your code.</p><NeedsAgent agent={agent} /><div className="actions"><button type="button" className="primary" disabled={!agent.ready} onClick={() => review.mutate(id)}>Get the review</button><span className="muted">{agent.cost}</span></div></section>)}
+            : <section className="card finish"><h2>Ready for review</h2><p>{agent.name} reads {plural(data.files.length, 'file')} and reviews them like the hiring team would. It cannot run your code.</p><div className="actions"><button type="button" className="primary" disabled={!agent.ready} onClick={() => review.mutate(id)}>Get the review</button><AgentPicker agent={agent} /></div></section>)}
           {data.result && <Result result={data.result} />}
           <section className="card"><h2>The assignment</h2><Markdown text={data.brief} /></section>
           {data.answer && <details className="card"><summary>What a strong solution looks like</summary><Markdown text={data.answer} /></details>}

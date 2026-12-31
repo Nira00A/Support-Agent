@@ -5,7 +5,7 @@ import type { Db } from './database.ts';
 
 export type Clock = () => Date;
 
-/** The one list behind the grid, the streak and the statistics. */
+/** The one list behind the activity squares, the streak and the level. */
 export class Activity {
   readonly #db: Db;
   readonly #now: Clock;

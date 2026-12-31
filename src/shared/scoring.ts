@@ -1,4 +1,5 @@
 import { addDays, type Day } from './dates.ts';
+import type { LevelStatus } from './types.ts';
 
 export const POINTS = {
   'lesson-completed': 3,
@@ -25,6 +26,13 @@ export type EventKind = keyof typeof POINTS;
 
 export const QUIZ_PASS = 0.8;
 export const SECTION_QUESTIONS = 3;
+/** Two of the three stars of a lesson are enough for the roadmap to point at the next one. */
+export const MOVE_ON_STARS = 2;
+/** Days until a starred problem comes back, unless another number is chosen. */
+export const AGAIN_DAYS = 3;
+export const AGAIN_CHOICES = [2, 3, 7] as const;
+/** The lesson is behind you: finished, known already, or passed with two stars. */
+export const isBehind = ({ status }: { status: LevelStatus }): boolean => status === 'done' || status === 'passed' || status === 'known';
 export const REVIEW_STEPS = [1, 3, 7, 21] as const;
 const SHADE_STARTS = [1, 3, 6, 10] as const;
 

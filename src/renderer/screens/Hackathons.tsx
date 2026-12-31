@@ -4,7 +4,6 @@ import { paysMoney } from '../../shared/prizes.ts';
 import type { Hackathon, HackathonIdea } from '../../shared/types.ts';
 import { Icon } from '../components/marks.tsx';
 import { NotePanel } from '../components/NotePanel.tsx';
-import { SideColumn } from '../components/SideColumn.tsx';
 import { Thinking } from '../components/Thinking.tsx';
 import { Confirm, Dialog, Empty, Meter, PageHead, StarButton } from '../components/ui.tsx';
 import type { WorkflowHandle } from '../components/Workflow.tsx';
@@ -37,24 +36,21 @@ export function Hackathons() {
       <PageHead title="Hackathons" detail={refresh.isPending ? 'Looking for new ones' : state.sync.succeededAt ? `Updated ${ago(state.sync.succeededAt)}, once every 24 hours` : settings.hackathonsOn ? 'Updated once every 24 hours' : 'Automatic updates are off'}>
         <button type="button" disabled={refresh.isPending} onClick={() => refresh.mutate(undefined)}><Icon name="refresh" />{refresh.isPending ? 'Updating' : 'Update now'}</button><button type="button" className="primary" onClick={() => setAdding(true)}>Add one</button>
       </PageHead>
-      <div className="with-side">
-        <div className="stack">
-          {joined.length > 0 && <section><h2>Joined</h2><div className="cards">{joined.map((h) => <Card key={h.id} h={h} />)}</div></section>}
-          <section>
-            <h2>Open now</h2>
-            <div className="card filters"><div>
-              <input type="search" aria-label="Search hackathons" value={filter.query} placeholder="Name, theme or city" onChange={(e) => set({ query: e.target.value })} />
-              <select aria-label="Site" value={filter.site} onChange={(e) => set({ site: e.target.value })}><option value="">Every site</option>{[...new Set(list.map((h) => h.site))].sort().map((s) => <option key={s}>{s}</option>)}</select>
-              <select aria-label="Place" value={filter.place} onChange={(e) => set({ place: e.target.value })}><option value="">Anywhere</option><option value="online">Online</option><option value="city">In a city</option></select>
-              <select aria-label="Prize money" value={filter.prize} onChange={(e) => set({ prize: e.target.value })}><option value="">Paid and unpaid</option><option value="paid">Paid, with prize money</option><option value="unpaid">Unpaid</option></select>
-            </div></div>
-            {failed.length > 0 && <p className="notice">{failed.map((s) => s.name).join(', ')} did not answer at the last update. <a href="#/settings/apps">See why</a></p>}
-            {open.length > 0 ? <div className="cards">{open.slice(0, 60).map((h) => <Card key={h.id} h={h} />)}</div> : <Empty>{list.some((h) => !h.joined && left(h) >= 0) ? 'Nothing matches these filters.' : 'Nothing is listed yet. Update now, or add one you found yourself.'}</Empty>}
-          </section>
-          {past.length > 0 && <section><h2>Finished</h2><ul className="rows">{past.map((h) => <li key={h.id}><a href={`#/hackathons/${h.id}`}><span>{h.title}</span><span className="muted">{leftText(h)}</span></a></li>)}</ul></section>}
-          <p className="hint">Browse on {SITES.map(([name, url], i) => <span key={name}>{i > 0 && ', '}<button type="button" className="link" onClick={() => openLink(url)}>{name}</button></span>)}. If you join one there, add it here with its link.</p>
-        </div>
-        <SideColumn />
+      <div className="stack">
+        {joined.length > 0 && <section><h2>Joined</h2><div className="cards">{joined.map((h) => <Card key={h.id} h={h} />)}</div></section>}
+        <section>
+          <h2>Open now</h2>
+          <div className="filters"><div>
+            <input type="search" aria-label="Search hackathons" value={filter.query} placeholder="Name, theme or city" onChange={(e) => set({ query: e.target.value })} />
+            <select aria-label="Site" value={filter.site} onChange={(e) => set({ site: e.target.value })}><option value="">Every site</option>{[...new Set(list.map((h) => h.site))].sort().map((s) => <option key={s}>{s}</option>)}</select>
+            <select aria-label="Place" value={filter.place} onChange={(e) => set({ place: e.target.value })}><option value="">Anywhere</option><option value="online">Online</option><option value="city">In a city</option></select>
+            <select aria-label="Prize money" value={filter.prize} onChange={(e) => set({ prize: e.target.value })}><option value="">Paid and unpaid</option><option value="paid">Paid, with prize money</option><option value="unpaid">Unpaid</option></select>
+          </div></div>
+          {failed.length > 0 && <p className="notice">{failed.map((s) => s.name).join(', ')} did not answer at the last update. <a href="#/settings/apps">See why</a></p>}
+          {open.length > 0 ? <div className="cards">{open.slice(0, 60).map((h) => <Card key={h.id} h={h} />)}</div> : <Empty>{list.some((h) => !h.joined && left(h) >= 0) ? 'Nothing matches these filters.' : 'Nothing is listed yet. Update now, or add one you found yourself.'}</Empty>}
+        </section>
+        {past.length > 0 && <section><h2>Finished</h2><ul className="rows">{past.map((h) => <li key={h.id}><a href={`#/hackathons/${h.id}`}><span>{h.title}</span><span className="muted">{leftText(h)}</span></a></li>)}</ul></section>}
+        <p className="hint">Browse on {SITES.map(([name, url], i) => <span key={name}>{i > 0 && ', '}<button type="button" className="link" onClick={() => openLink(url)}>{name}</button></span>)}. If you join one there, add it here with its link.</p>
       </div>
       {adding && <Add onClose={() => setAdding(false)} />}
     </div>
@@ -71,13 +67,10 @@ export function MyHackathons() {
   return (
     <div className="page">
       <PageHead title="My hackathons" detail="The ones you starred, soonest deadline first."><a className="button" href="#/hackathons">Find more</a></PageHead>
-      <div className="with-side">
-        <div className="stack">
-          {starred.length === 0 && <Empty>Nothing is starred yet. Press the star on any <a href="#/hackathons">hackathon</a> to keep it here.</Empty>}
-          {open.length > 0 && <div className="cards">{open.map((h) => <Card key={h.id} h={h} />)}</div>}
-          {ended.length > 0 && <section><h2>Finished</h2><div className="cards">{ended.map((h) => <Card key={h.id} h={h} />)}</div></section>}
-        </div>
-        <SideColumn />
+      <div className="stack">
+        {starred.length === 0 && <Empty>Nothing is starred yet. Press the star on any <a href="#/hackathons">hackathon</a> to keep it here.</Empty>}
+        {open.length > 0 && <div className="cards">{open.map((h) => <Card key={h.id} h={h} />)}</div>}
+        {ended.length > 0 && <section><h2>Finished</h2><div className="cards">{ended.map((h) => <Card key={h.id} h={h} />)}</div></section>}
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import type { Day } from './dates.ts';
-import type { AgentId, QuestionMeta } from './types.ts';
+import type { QuestionMeta } from './types.ts';
 
 // ---------- Interviews ----------
 
@@ -71,20 +71,6 @@ export interface Mistake { id: number; source: MistakeSource; title: string; top
 export interface TakeHomeSummary { id: number; title: string; question: string | null; minutes: number; seniority: Seniority; status: 'running' | 'handed-in' | 'done'; startedAt: string; endsAt: string; handedAt: string | null; total: number | null; verdict: string }
 export interface TakeHome extends TakeHomeSummary { brief: string; dir: string; files: { path: string; bytes: number }[]; /** Shown once the work is handed in. */ answer: string | null; result: Assessment | null }
 
-// ---------- Projects ----------
-
-export interface Milestone { id: string; title: string; what: string; done: string; hours: number; lessons: string[] }
-export interface ProjectPlan { role: string; title: string; pitch: string; proves: string[]; resume: string; lessons: string[]; milestones: Milestone[] }
-export interface Project extends ProjectPlan { startedOn: Day | null; link: string; ticks: Record<string, { on: Day; proof: string }> }
-
-// ---------- Revision sheets ----------
-
-export interface Sheet {
-  lesson: string; title: string; by: 'lesson' | AgentId; idea: string; points: string[]; terms: { term: string; meaning: string }[]; traps: string[];
-  /** A formula or a few lines of code, as Markdown. */
-  example: string; recall: { question: string; answer: string }[];
-}
-
 // ---------- Company plans ----------
 
 export interface CompanyTask { text: string; kind: 'lesson' | 'question' | 'mock' | 'design' | 'other'; ref: string }
@@ -99,7 +85,12 @@ export interface CompanyPlan extends CompanyPlanBody { id: number; company: stri
 
 // ---------- Resumes ----------
 
-export interface Resume { id: number; name: string; text: string; addedOn: Day; applications: number }
+/** `file` is the resume as it was made. Those added before version 3.1 only have their words. */
+export interface Resume { id: number; name: string; text: string; addedOn: Day; applications: number; file: '' | 'pdf' | 'docx' | 'md' | 'txt'; study: ResumeStudy | null; jobs: FoundJobs | null }
+/** What an agent makes of a resume by itself, before any job is in sight. */
+export interface ResumeStudy { by: string; day: Day; summary: string; roles: string[]; strengths: string[]; fixes: { what: string; how: string }[] }
+export interface FoundJob { title: string; company: string; place: string; link: string; fit: 'strong' | 'good' | 'stretch'; why: string; missing: string }
+export interface FoundJobs { by: string; day: Day; where: string; list: FoundJob[] }
 export interface Requirement { need: string; must: boolean; met: 'yes' | 'partly' | 'no'; proof: string; topic: string }
 export interface ResumeMatch { id: number; resumeId: number; resume: string; title: string; day: Day; score: number; summary: string; requirements: Requirement[]; rewrites: { before: string; after: string; why: string }[] }
 
@@ -109,16 +100,6 @@ export function matchScore(requirements: readonly Pick<Requirement, 'must' | 'me
   const weight = (r: { must: boolean }) => (r.must ? 2 : 1);
   const all = requirements.reduce((n, r) => n + weight(r), 0);
   return all ? Math.round((requirements.reduce((n, r) => n + weight(r) * MET[r.met], 0) / all) * 100) : 0;
-}
-
-// ---------- Application statistics ----------
-
-export interface ReplyRow { id: number; name: string; sent: number; replied: number; interviews: number; offers: number }
-export interface ApplicationStats {
-  sent: number; replied: number; interviews: number; offers: number; rejected: number; waiting: number;
-  /** Half of the replies came within this many days. */
-  daysToReply: number | null;
-  sites: ReplyRow[]; resumes: ReplyRow[]; weeks: { start: Day; sent: number }[];
 }
 
 // ---------- Posts for LinkedIn ----------

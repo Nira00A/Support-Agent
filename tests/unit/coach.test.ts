@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 import { Agents } from '../../src/main/services/agents.ts';
 import { Assistant } from '../../src/main/services/assistant.ts';
-import { Coach } from '../../src/main/services/coach.ts';
+import { Coach, realJobs } from '../../src/main/services/coach.ts';
 import { setup, tempDir } from './helpers.ts';
 
 const RAG = 'phases/11-llm-engineering/06-rag';
@@ -75,14 +75,6 @@ test('take-homes are written and reviewed without any file that looks like a key
   expect(prompt).toContain('def rank'); expect(prompt).not.toContain('hidden'); expect(prompt).toContain('30 minutes longer');
 });
 
-test('a sheet covers what went wrong before', async () => {
-  const s = start();
-  s.learning.answerQuestion(s.content.lessonQuestions(RAG)[0]!, 'missed', '');
-  await s.coach.writeSheet(RAG, never());
-  expect(s.sheets.get(RAG)).toMatchObject({ by: 'claude', idea: 'Look it up, then answer.' });
-  expect(s.prompts()[0]).toContain('They got these wrong before');
-});
-
 test('a company plan has as many days as there are, and only lessons that exist', async () => {
   const s = start();
   const id = await s.coach.writePlan({ company: 'Acme', posting: 'We build retrieval.', seniority: 'mid', interviewOn: '2027-01-02' }, never());
@@ -94,9 +86,40 @@ test('a company plan has as many days as there are, and only lessons that exist'
   expect(s.prompts()[0]).toContain('Do not claim to know how Acme interviews');
 });
 
+const addResume = (s: ReturnType<typeof start>) => { const text = 'Ada, ada@example.com, +49 170 1234567. Built a search service in Python.'; return s.resumes.add({ name: 'General', text, type: 'txt', bytes: Buffer.from(text) }); };
+
+test('a resume is read, and only jobs that the search really showed are kept', async () => {
+  const s = start();
+  const id = addResume(s);
+  await s.coach.studyResume(id, never());
+  await s.coach.findJobs({ id, where: 'Berlin' }, never());
+  const [resume] = s.resumes.list();
+  expect(resume!.study).toMatchObject({ by: 'Claude', roles: ['Applied AI Engineer', 'Search Engineer', 'LLM Engineer'] });
+  // One was made up and one was no web address at all.
+  expect(resume!.jobs).toMatchObject({ by: 'Claude', where: 'Berlin', list: [{ company: 'Acme Search' }, { company: 'Beta Works' }] });
+  const [read, search] = s.prompts();
+  for (const prompt of [read, search]) expect(prompt).not.toMatch(/ada@example|1234567/);
+  expect(search).toContain('Look for: Applied AI Engineer; Search Engineer; LLM Engineer. Where: Berlin.');
+});
+
+test('jobs from memory are not taken for jobs from a search', async () => {
+  const s = start('claude', { FAKE_CLAUDE: 'no-search' });
+  const id = addResume(s);
+  await expect(s.coach.findJobs({ id, where: '' }, never())).rejects.toThrow(/without searching/);
+  expect(s.resumes.get(id).jobs).toBeNull();
+});
+
+test('links are compared without the parts that differ between a search and a page', () => {
+  const job = (link: string) => ({ title: 'T', company: 'C', place: '', link, fit: 'good' as const, why: '', missing: '' });
+  const links = (list: string[], seen: string) => realJobs(list.map(job), seen).map((j) => j.link);
+  expect(links(['https://www.a.com/j/1/', 'https://a.com/j/1', 'https://a.com/j/2'], '{"url":"https:\\/\\/a.com\\/j\\/1?utm=x"}')).toEqual(['https://www.a.com/j/1/']);
+  expect(links(['https://indeed.com/viewjob?jk=1', 'https://indeed.com/viewjob?jk=2'], '')).toHaveLength(2);
+  expect(links(['http://', 'ftp://a.com/x', 'file:///etc'], '')).toEqual([]);
+});
+
 test('a resume is matched without contact details', async () => {
   const s = start();
-  const resume = s.resumes.save({ name: 'General', text: 'Ada, ada@example.com, +49 170 1234567. Built a search service in Python.' });
+  const resume = addResume(s);
   await s.coach.matchResume({ resume, posting: 'Python and Kubernetes' }, never());
   expect(s.resumes.matches()).toMatchObject([{ title: 'AI Engineer at Acme', score: 67, resume: 'General' }]);
   expect(s.prompts()[0]).not.toMatch(/ada@example|1234567/);
@@ -115,13 +138,15 @@ test('a post is about what was learned, and never about applications', async () 
   expect((await s.coach.writePost({ wishes: 'x', since: '2026-12-29', picture: 'none', keep: '' }, never())).picture).toBeNull();
 });
 
-test('the chat can read about interviews, mistakes and projects', () => {
+test('the chat can read about interviews, mistakes and what is starred', () => {
   const s = start();
   s.mistakes.addOwn({ title: 'KV cache size', topic: '', gap: '' });
   s.companies.save({ company: 'Acme', role: 'applied-ai-engineer', seniority: 'mid', interviewOn: null, posting: 'x' }, { summary: 'S', rounds: [], topics: [], days: [], ask: [] });
   const read = (name: string) => readFileSync(join(s.assistant.prepareFolder({ screen: 'today', id: '' }), name), 'utf8');
   expect(read('interviews.md')).toContain('Junior: 0 of 100'); expect(read('interviews.md')).toContain('Acme');
-  expect(read('mistakes.md')).toContain('KV cache size'); expect(read('projects.md')).toContain('[ ] Pick the documents');
+  expect(read('mistakes.md')).toContain('KV cache size');
+  s.collections.star('leetcode', 'two-sum', true);
+  expect(read('mistakes.md')).toMatch(/Due \S+: Two Sum \(leetcode/);
   s.settings.update({ claudeJobs: false });
   expect(read('interviews.md')).not.toContain('Acme');
 });

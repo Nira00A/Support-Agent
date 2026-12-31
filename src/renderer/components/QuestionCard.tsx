@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Question, Rating } from '../../shared/types.ts';
 import { content, duration, ORIGINS, toast, useAction, useCall, useDraft } from '../lib.ts';
 import { Markdown } from './LazyMarkdown.tsx';
-import { Inline, Pill } from './ui.tsx';
+import { Inline, Pill, StarButton } from './ui.tsx';
 
 const RATINGS: { value: Rating; label: string; hint: string }[] = [
   { value: 'missed', label: 'Missed it', hint: 'Comes back tomorrow' },
@@ -25,7 +25,7 @@ export function QuestionCard({ id, onRated, compact = false }: { id: string; onR
   return (
     <article className="question">
       <header>
-        {compact && <h3><a href={`#/question/${id}`}><Inline text={question.title} /></a></h3>}
+        {compact && <div className="title-line"><h3><a href={`#/question/${id}`}><Inline text={question.title} /></a></h3><StarButton kind="question" id={id} quiet /></div>}
         <p className="facts"><Pill level={question.level} /><span>{content().index.topics.find((t) => t.id === question.topic)?.title}</span><span>{duration(question.minutes)}</span><span>{ORIGINS[question.origin]}</span></p>
       </header>
       {question.prompt !== question.title && <Markdown text={question.prompt} />}

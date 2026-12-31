@@ -28,13 +28,13 @@ Put `[skip ci]` in the commit message to push without one.
 
 | Section | What it is for |
 |---|---|
-| Today | What to do next, then the day's plan along the path of the role you choose, one daily question, weak points to go over, deadlines and news |
-| Learn | The roadmap as levels with three stars each, My paths with every role you have chosen and its progress, a full path for all six roles, YouTube courses you watch in the app, a portfolio project for each role with milestones, a one-page revision sheet for each lesson that you can save as PDF, starred hackathons, notes, and AI news once every 24 hours |
+| Today | What to do next, then the day's plan along the path of the role you choose, starred problems that are due again, one daily question and what is coming up |
+| Learn | The roadmap as levels with three stars each, where two stars move the pointer to the next lesson and nothing is ever locked, My paths with every role you have chosen and its progress, a full path for all six roles, YouTube courses you watch in the app, starred hackathons, notes, and AI news once every 24 hours |
 | My maps | Roadmaps you draw by dragging lessons, topics, links and notes |
-| Practice | 974 interview questions, spaced reviews, playlists, LeetCode lists, 51 exercises that open in your editor, and a mistake notebook that brings back weak points until they are fixed |
+| Practice | 974 interview questions, spaced reviews, playlists, LeetCode lists, 51 exercises that open in your editor, and one place for everything you starred to do again in 2, 3 or 7 days and for the weak points you have not fixed yet |
 | Interview | Timed mock interviews with follow-up questions and a score, system design rounds with a drawing board, take-home assignments done in your own editor, how ready you are for a junior, mid-level or senior job, and day-by-day plans made from a job description |
-| Compete | AI hackathons with a filter for prize money, ideas that never repeat earlier ones and a canvas to draw your workflow, and a calendar with a bar for everything that runs over days |
-| Jobs | Every application grouped by job site, which sites and resumes get replies, your resume matched against a job, and LinkedIn posts with a picture |
+| Compete | AI hackathons with a filter for prize money, ideas that never repeat earlier ones and a canvas to draw your workflow, and a calendar with one row for each hackathon, roadmap stage, course, interview and event |
+| Jobs | Every application grouped by job site, your resume shown as you made it, what an agent makes of it, open jobs on the web that fit it, one job checked against it, and LinkedIn posts with a picture |
 | Settings | Role, dates, daily time, theme, editor, data folder and every connected app |
 
 Every lesson, question, video and article has a note. Notes are Markdown files with
@@ -47,7 +47,7 @@ All of these are optional. Each one has a switch or a **Disconnect** button in
 
 **The agent** answers in the bottom right corner or, with **Full height**, down the
 right fifth of the window. It is also your interviewer, and writes the news summary,
-hackathon ideas, new problems, company plans and posts. Choose who that is at the top of the chat. Each one uses a program on your
+hackathon ideas, new problems, company plans and posts. Choose who that is at the top of the chat or beside any button that asks an agent. Only connected ones are offered, and they are set up under **Agents**. Each one uses a program on your
 PC and your own plan, so there are no API credits to buy:
 
 | Agent | Program | Install in PowerShell | Then run |
@@ -63,6 +63,10 @@ your progress and notes. The others get only the parts that fit your question. W
 an agent reads goes to its company under your account, except with a model that runs
 on your PC, and Settings can leave out notes and jobs. Email addresses, phone numbers and
 links are taken out of a resume before an agent reads it.
+
+Claude and GPT can also search the web for jobs that fit your resume. Cobalt then opens
+the searches of the job sites for the others, because their programs offer no search
+that runs without asking. It never signs in to a job site or applies for you.
 
 **LeetCode** needs only your public username. Cobalt then ticks off problems you
 have solved. A session cookie is optional and gives your full history. It is

@@ -1,30 +1,33 @@
 import { lazy, Suspense } from 'react';
 import { localDay } from '../../shared/dates.ts';
+import { isBehind } from '../../shared/scoring.ts';
 import { ActivityGrid } from '../components/ActivityGrid.tsx';
+import { Icon } from '../components/marks.tsx';
 import { LevelMap } from '../components/LevelMap.tsx';
 import { MyPaths } from '../components/MyPaths.tsx';
 import { RolePaths } from '../components/RolePaths.tsx';
 import { Empty, PageHead, Stars, Tabs } from '../components/ui.tsx';
-import { content, duration, plural, swap, useCall } from '../lib.ts';
+import { content, duration, plural, swap, useCall, useKept } from '../lib.ts';
 
 const Network = lazy(async () => ({ default: (await import('../components/Network.tsx')).Network }));
 
 export function Roadmap({ view }: { view: string }) {
   const { data: stages, error } = useCall('progress.map');
   const { data: settings } = useCall('settings.get');
+  const [year, setYear] = useKept('roadmap-year', false);
   if (error) throw error;
   if (!stages) return null;
   const levels = stages.flatMap((s) => s.levels);
-  const done = levels.filter((l) => l.status === 'done' || l.status === 'known').length;
+  const done = levels.filter(isBehind).length;
   const [part, chosen] = view.split('/');
   const tab = part === 'all' || part === 'network' || part === 'roles' ? part : 'path';
   const role = content().index.roles.find((r) => r.id === settings?.role)?.title;
   return (
     <div className="page">
       <PageHead title="Roadmap" detail={`${role ?? ''}: ${done} of ${plural(levels.length, 'level')} complete`} />
-      <ActivityGrid today={localDay()} />
+      <details className="year" open={year} onToggle={(e) => setYear(e.currentTarget.open)}><summary><Icon name="right" size={14} />Your year</summary>{year && <ActivityGrid today={localDay()} />}</details>
       <Tabs label="Roadmap view" value={tab} onChange={(t) => swap(t === 'path' ? 'roadmap' : `roadmap/${t}`)} tabs={[{ id: 'path', label: 'My paths', icon: 'you' }, { id: 'roles', label: 'Paths to every role', icon: 'star' }, { id: 'all', label: `All ${content().lessons.size} lessons`, icon: 'all' }, { id: 'network', label: 'Prereq network', icon: 'network' }]} />
-      {tab === 'all' ? <AllLessons /> : tab === 'network' ? <Suspense><Network /></Suspense> : tab === 'roles' ? settings && <RolePaths settings={settings} chosen={chosen} /> : settings && <><MyPaths settings={settings} /><LevelMap key={settings.role} stages={stages} jump /></>}
+      {tab === 'all' ? <AllLessons /> : tab === 'network' ? <Suspense><Network /></Suspense> : tab === 'roles' ? settings && <RolePaths settings={settings} chosen={chosen} /> : settings && <><MyPaths settings={settings} /><LevelMap key={settings.role} stages={stages} role={settings.role} jump /></>}
     </div>
   );
 }
@@ -38,7 +41,7 @@ function AllLessons() {
       {index.phases.map((phase) => {
         const lessons = index.lessons.filter((l) => l.phase === phase.number);
         if (lessons.length === 0) return <Empty key={phase.number}>No lessons.</Empty>;
-        const done = lessons.filter((l) => progress[l.id]?.completed || progress[l.id]?.known).length;
+        const done = lessons.filter((l) => progress[l.id]?.passed || progress[l.id]?.known).length;
         return (
           <details key={phase.number}>
             <summary><span className="count">{phase.number}</span><strong>{phase.title}</strong><span className="count">{done}/{lessons.length}</span></summary>

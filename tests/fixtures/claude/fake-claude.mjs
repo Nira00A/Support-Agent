@@ -37,6 +37,8 @@ if (args.includes('--json-schema')) {
     : keys.includes('problems') ? { problems: [{ title: 'Why did the cache miss?', topic: 'rag', kind: 'debug', level: 3, minutes: 10, prompt: 'The cache never hits.', answer: 'The key holds a timestamp, so it is always new.' }] }
       : keys.includes('hackathons') ? { hackathons: [{ number: 1, directions: [], ideas: prompt.includes('Write those 3') ? [shipLog, ...more] : [shipLog] }, { number: 99, directions: [], ideas: [{ title: 'Stray', who: 'Nobody', method: 'None', pitch: 'Belongs to nothing.', build: 'Must be ignored.' }] }] }
         : { summary: 'A quiet day, with one release that matters.', items: [{ number: 1, summary: 'A new model is out.', lessons: [1, 999] }, { number: 77, summary: 'Belongs to nothing.', lessons: [] }] };
+  // A web search shows its results as they arrive, and the answer comes last.
+  if (args.includes('stream-json') && mode !== 'no-search') say({ type: 'user', message: { content: [{ type: 'tool_result', content: 'Applied AI Engineer https://boards.greenhouse.io/acmesearch/jobs/4012 and Search Engineer "https://jobs.lever.co/betaworks/11aa/"' }] } });
   console.log(JSON.stringify({ type: 'result', is_error: false, result: '', structured_output }));
 } else {
   const delta = (text) => say({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text } } });

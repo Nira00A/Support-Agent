@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { Input } from '../../shared/api.ts';
-import type { Level } from '../../shared/types.ts';
-import { DIFFICULTY, dismiss, goBack, useAction, useCall, useToasts } from '../lib.ts';
+import { addDays, formatDay, localDay } from '../../shared/dates.ts';
+import { AGAIN_CHOICES, AGAIN_DAYS } from '../../shared/scoring.ts';
+import { AGAIN_KINDS, type AgainKind, type Level } from '../../shared/types.ts';
+import { DIFFICULTY, dismiss, goBack, toast, useAction, useCall, useToasts } from '../lib.ts';
 import { Icon, type IconName } from './marks.tsx';
 
 export function Dialog({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
@@ -119,11 +121,34 @@ export const Meter = ({ value, color, label }: { value: number; color?: string; 
   <span className="meter" role="progressbar" aria-label={label ?? 'Progress'} aria-valuenow={Math.round(value * 100)} aria-valuemin={0} aria-valuemax={100}><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, value))})`, ...(color ? { background: `var(--${color})` } : {}) }} /></span>
 );
 
+/** Things to practise come back a few days after they are starred. Articles and hackathons are only kept. */
 export function StarButton({ kind, id, quiet = false }: { kind: Input<'stars.list'>; id: string; quiet?: boolean }) {
   const { data } = useCall('stars.list', kind);
+  const again = (AGAIN_KINDS as readonly string[]).includes(kind);
   const set = useAction('stars.set');
   const on = data?.includes(id) ?? false;
-  return <button type="button" className={`${quiet ? 'icon-button' : ''} star-button ${on ? 'on' : ''}`} aria-pressed={on} aria-label={quiet ? 'Star' : undefined} title={on ? 'Remove the star' : 'Star'} onClick={() => set.mutate({ kind, ref: id, on: !on })}><Icon name="star" />{!quiet && (on ? 'Starred' : 'Star')}</button>;
+  const back = (days: number) => toast(`Starred. It comes back on ${formatDay(addDays(localDay(), days), { weekday: 'long', day: 'numeric', month: 'long' })}.`);
+  return (
+    <>
+      <button type="button" className={`${quiet ? 'icon-button' : ''} star-button ${on ? 'on' : ''}`} aria-pressed={on} aria-label={quiet ? 'Star' : undefined} title={on ? 'Remove the star' : again ? `Star it to do it again in ${AGAIN_DAYS} days` : 'Star'}
+        onClick={() => set.mutate({ kind, ref: id, on: !on }, { onSuccess: () => { if (!on && again) back(AGAIN_DAYS); } })}><Icon name="star" />{!quiet && (on ? 'Starred' : 'Star')}</button>
+      {on && again && !quiet && <AgainSelect kind={kind as AgainKind} id={id} onSet={back} />}
+    </>
+  );
+}
+
+/** When a starred thing comes back, and a way to change that. */
+export function AgainSelect({ kind, id, onSet }: { kind: AgainKind; id: string; onSet?: (days: number) => void }) {
+  const { data: stack } = useCall('stars.stack');
+  const set = useAction('stars.set');
+  const item = stack?.find((i) => i.kind === kind && i.ref === id);
+  if (!item) return null;
+  return (
+    <select aria-label="Do it again" value="" onChange={(e) => { const days = Number(e.target.value); set.mutate({ kind, ref: id, on: true, days }, { onSuccess: () => onSet?.(days) }); }}>
+      <option value="">{item.due === null ? 'Any time' : item.due <= localDay() ? 'Due today' : `Again on ${formatDay(item.due, { day: 'numeric', month: 'short' })}`}</option>
+      {AGAIN_CHOICES.map((days) => <option key={days} value={days}>In {days} days</option>)}
+    </select>
+  );
 }
 
 export function Switch({ label, hint, on, onChange }: { label: string; hint?: string; on: boolean; onChange: (on: boolean) => void }) {

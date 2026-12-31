@@ -10,7 +10,6 @@ const FILES: [file: string, when: RegExp, share: number][] = [
   ['progress.md', ABOUT_PROGRESS, 0.35],
   ['interviews.md', /interview|mock|ready|readiness|junior|senior|mid-level|system design|take.?home|score/i, 0.35],
   ['mistakes.md', /mistake|wrong|weak|missed|fix|revis|forgot/i, 0.3],
-  ['projects.md', /project|portfolio|milestone|build/i, 0.2],
   ['hackathons.md', /hackathon|compet|kaggle|devpost|project idea/i, 0.35],
   ['leetcode.md', /leetcode|neetcode|algorithm|coding problem/i, 0.25],
   ['applications.md', /\bjobs?\b|appl(y|ied|ication)|compan|recruiter|offer|interview with/i, 0.3],

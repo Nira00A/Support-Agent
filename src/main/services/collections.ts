@@ -1,4 +1,6 @@
-import type { Focus, LessonMeta, Playlist } from '../../shared/types.ts';
+import { addDays, localDay, type Day } from '../../shared/dates.ts';
+import { AGAIN_DAYS } from '../../shared/scoring.ts';
+import { AGAIN_KINDS, type AgainKind, type Focus, type LessonMeta, type Playlist, type StackItem } from '../../shared/types.ts';
 import type { Clock } from './activity.ts';
 import type { ContentStore } from './content.ts';
 import type { Db } from './database.ts';
@@ -18,9 +20,42 @@ export class Collections {
 
   stars(kind: string): string[] { return this.#db.all<{ ref: string }>('SELECT ref FROM stars WHERE kind = ? ORDER BY at DESC', kind).map((r) => r.ref); }
 
-  star(kind: string, ref: string, on: boolean): void {
-    if (on) this.#db.run('INSERT INTO stars VALUES (?, ?, ?) ON CONFLICT DO NOTHING', kind, ref, this.#now().toISOString());
-    else this.#db.run('DELETE FROM stars WHERE kind = ? AND ref = ?', kind, ref);
+  /** Something to do again also gets a day to come back. Starring it once more only moves that day. */
+  star(kind: string, ref: string, on: boolean, days?: number): void {
+    if (!on) return void this.#db.run('DELETE FROM stars WHERE kind = ? AND ref = ?', kind, ref);
+    const again = (AGAIN_KINDS as readonly string[]).includes(kind);
+    if (again && !this.#describe(kind as AgainKind, ref)) throw new Error('That is not in Cobalt any more.');
+    const every = days ?? AGAIN_DAYS;
+    this.#db.run('INSERT INTO stars (kind, ref, at, due_day, every) VALUES (?, ?, ?, ?, ?) ON CONFLICT (kind, ref) DO UPDATE SET due_day = excluded.due_day, every = excluded.every',
+      kind, ref, this.#now().toISOString(), again ? addDays(localDay(this.#now()), every) : null, every);
+  }
+
+  /** Everything starred to be done again, whatever it is, with what is due first. */
+  stack(): StackItem[] {
+    return this.#db.all<{ kind: AgainKind; ref: string; at: string; due_day: Day | null; every: number }>(`SELECT * FROM stars WHERE kind IN (${AGAIN_KINDS.map(() => '?').join(', ')}) ORDER BY due_day IS NULL, due_day, at DESC`, ...AGAIN_KINDS).flatMap((r) => {
+      const about = this.#describe(r.kind, r.ref);
+      return about ? [{ kind: r.kind, ref: r.ref, ...about, addedOn: localDay(new Date(r.at)), due: r.due_day, every: r.every }] : [];
+    });
+  }
+
+  dueAgain(day: Day): StackItem[] { return this.stack().filter((i) => i.due !== null && i.due <= day); }
+
+  /** What to call it and where to find it, or nothing when it no longer exists. */
+  #describe(kind: AgainKind, ref: string): Pick<StackItem, 'title' | 'detail' | 'route'> | null {
+    const c = this.#content;
+    if (kind === 'question') { const q = c.findQuestion(ref); return q ? { title: q.title, detail: c.topic(q.topic)?.title ?? '', route: `question/${ref}` } : null; }
+    if (kind === 'leetcode') { const p = c.leetcode.find((x) => x.slug === ref); return { title: p?.title ?? this.#titleOf(ref), detail: p ? `${p.pattern}, ${p.difficulty}` : '', route: `leetcode/${ref}` }; }
+    if (kind === 'exercise') { const e = c.index.exercises.find((x) => x.id === ref); return e ? { title: e.title, detail: c.findLesson(e.lesson)?.title ?? '', route: `exercise/${ref}` } : null; }
+    const at = ref.lastIndexOf('#');
+    const lesson = c.findLesson(kind === 'quiz' ? ref.slice(0, at) : ref);
+    if (!lesson) return null;
+    if (kind === 'lesson') return { title: lesson.title, detail: c.topic(lesson.topic)?.title ?? '', route: `lesson/${lesson.id}` };
+    const question = lesson.hasQuiz ? c.quiz(lesson.id)?.[Number(ref.slice(at + 1)) - 1] : undefined;
+    return question ? { title: question.question, detail: lesson.title, route: `lesson/${lesson.id}` } : null;
+  }
+
+  #titleOf(slug: string): string {
+    return this.#db.get<{ title: string }>("SELECT title FROM leetcode_solves WHERE slug = ? LIMIT 1", slug)?.title ?? slug.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
   }
 
   playlists(): Playlist[] {
@@ -45,7 +80,7 @@ export class Collections {
     if (!row) return null;
     const lessons = (JSON.parse(row.lessons) as string[]).map((id) => this.#content.findLesson(id)).filter((l) => l !== undefined);
     const progress = this.#learning.allProgress(lessons.map((l) => l.id));
-    return { goal: row.goal, steps: lessons.map((l) => { const p = progress.get(l.id)!; return { id: l.id, title: l.title, done: p.completed || p.known }; }) };
+    return { goal: row.goal, steps: lessons.map((l) => { const p = progress.get(l.id)!; return { id: l.id, title: l.title, done: p.passed || p.known }; }) };
   }
 
   /** Finds the lessons closest to the goal, then what they need, and puts them in curriculum order. */

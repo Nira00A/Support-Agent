@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CARD_LAYOUTS, CARD_PALETTES, EMPTY_CARD, MAX_SHOTS, POST_LENGTH, type CardLayout, type Post, type PostCard, type PostPicture } from '../../shared/career.ts';
 import { addDays, formatDay, localDay } from '../../shared/dates.ts';
-import { Busy, NeedsAgent, useAgent } from '../components/AgentTask.tsx';
+import { AgentPicker, Busy, useAgent } from '../components/AgentTask.tsx';
 import { CARD_SIZE, paint, PALETTES } from '../components/card.ts';
 import { Icon } from '../components/marks.tsx';
 import { Choice, Confirm, Empty, PageHead } from '../components/ui.tsx';
@@ -47,7 +47,7 @@ function Compose() {
   return (
     <form className="card fields" onSubmit={(e) => { e.preventDefault(); write.mutate({ wishes, since, picture, keep: '' }); }}>
       <label>What should it say?<textarea autoFocus value={wishes} placeholder="Explain chunk overlap with an example from my kitchen. Casual, short, end with a question." onChange={(e) => setWishes(e.target.value)} /></label>
-      <p className="hint">Leave it empty and {agent.name} picks one idea from what you learned.</p>
+      <p className="hint">Leave it empty and the agent picks one idea from what you learned.</p>
       <div className="form-line">
         <div><span className="label">Learned</span><Choice label="Learned" value={days} options={PERIODS} onChange={setDays} /></div>
         <div><span className="label">Picture</span><Choice label="Picture" value={picture} options={PICTURES} onChange={setPicture} /></div>
@@ -56,8 +56,7 @@ function Compose() {
         <span className="label">What it can draw on</span>
         {learned?.length ? <ul className="plain">{learned.slice(0, 8).map((l, i) => <li key={i}>{l.text}</li>)}{learned.length > 8 && <li className="muted">and {learned.length - 8} more</li>}</ul> : <p className="muted">Nothing is recorded for this time yet. Finish a lesson or a question first, or say above what the post is about.</p>}
       </div>
-      <NeedsAgent agent={agent} />
-      <div className="actions"><button type="submit" className="primary" disabled={!agent.ready || (!learned?.length && !wishes.trim())}>Write the post</button><button type="button" onClick={() => save.mutate({ text: '', wishes: '', picture: null })}>Write it myself</button><span className="muted">{agent.cost}</span></div>
+      <div className="actions"><button type="submit" className="primary" disabled={!agent.ready || (!learned?.length && !wishes.trim())}>Write the post</button><button type="button" onClick={() => save.mutate({ text: '', wishes: '', picture: null })}>Write it myself</button><AgentPicker agent={agent} /></div>
     </form>
   );
 }
@@ -104,8 +103,7 @@ function Editor({ post, who }: { post: Post; who: { name: string; headline: stri
           {writing ? <Busy job="post">{agent.name} is rewriting it.</Busy> : (
             <form className="fields" onSubmit={(e) => { e.preventDefault(); rewrite(picture ? picture.type : 'none', change); }}>
               <textarea className="short" aria-label="What to change" value={change} placeholder="Shorter, and start with the mistake I made" onChange={(e) => setChange(e.target.value)} />
-              <NeedsAgent agent={agent} />
-              <div className="actions"><button type="submit" disabled={!agent.ready || !change.trim()}>Rewrite</button><span className="muted">{agent.cost}</span></div>
+              <div className="actions"><button type="submit" disabled={!agent.ready || !change.trim()}>Rewrite</button><AgentPicker agent={agent} /></div>
             </form>
           )}
         </section>

@@ -2,7 +2,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ZodType } from 'zod';
 import type { AgentModel, AgentStatus } from '../../shared/types.ts';
-import { AgentError, CliAgent, findProgram, inEmptyFolder, readShape, shapeOf, without, type Agent, type AskOptions } from './cli.ts';
+import { AgentError, CliAgent, findProgram, inEmptyFolder, readShape, SEARCH_TIME, shapeOf, without, type Agent, type AskOptions } from './cli.ts';
 
 /**
  * Codex's own "read-only" mode still lets the model run commands that read any file on the PC.
@@ -41,14 +41,23 @@ export class Codex extends CliAgent implements Agent {
   }
 
   structured<T>(kind: string, prompt: string, schema: ZodType<T>, signal: AbortSignal): Promise<T> {
+    return this.#shaped(kind, prompt, schema, signal, false);
+  }
+
+  /** Codex does not say which results it was shown. */
+  async search<T>(kind: string, prompt: string, schema: ZodType<T>, signal: AbortSignal): Promise<{ value: T; seen: string }> {
+    return { value: await this.#shaped(kind, prompt, schema, signal, true), seen: '' };
+  }
+
+  #shaped<T>(kind: string, prompt: string, schema: ZodType<T>, signal: AbortSignal, web: boolean): Promise<T> {
     return this.queued(kind, signal, (path) => inEmptyFolder(async (cwd) => {
       const file = join(cwd, 'shape.json');
       writeFileSync(file, JSON.stringify(strictShape(shapeOf(schema))));
-      return readShape(this.name, await this.#exec(path, cwd, prompt, ['--output-schema', file], signal), schema);
+      return readShape(this.name, await this.#exec(path, cwd, prompt, ['--output-schema', file], signal, undefined, web), schema);
     }));
   }
 
-  async #exec(path: string, cwd: string, prompt: string, more: string[], signal: AbortSignal, onText?: (text: string) => void): Promise<string> {
+  async #exec(path: string, cwd: string, prompt: string, more: string[], signal: AbortSignal, onText?: (text: string) => void, web = false): Promise<string> {
     // Checked before every call, because an API key saved since the last one would be charged.
     const refused = await this.#refusal(path);
     if (refused) throw new AgentError(refused);
@@ -58,15 +67,17 @@ export class Codex extends CliAgent implements Agent {
     let problem = '';
     let finished = false;
     const { err } = await this.run(path, [
-      'exec', '--json', '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '--ignore-rules', '-s', 'read-only', '-C', cwd, '--web-search', 'disabled', '--no-subagents',
+      'exec', '--json', '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '--ignore-rules', '-s', 'read-only', '-C', cwd, '--web-search', web ? 'live' : 'disabled', '--no-subagents',
       ...off.flatMap((name) => ['-c', `features.${name}=false`]), ...(this.model() ? ['-m', this.model()] : []), ...more, '-',
-    ], { input: prompt, cwd, signal: AbortSignal.any([signal, guard.signal]), onLine: (line) => {
+    ], { input: prompt, cwd, signal: AbortSignal.any([signal, guard.signal]), ...(web ? { timeout: SEARCH_TIME } : {}), onLine: (line) => {
       let event: CodexEvent;
       try { event = JSON.parse(line) as CodexEvent; } catch { return; }
       const { item } = event;
       // None of these can happen with the tools off. If a later Codex does it another way, it is stopped here.
       if (item?.type === 'command_execution' || item?.type === 'mcp_tool_call' || (item?.type === 'file_change' && item.status === 'completed')) guard.abort();
-      if (event.type === 'item.completed' && item?.type === 'agent_message' && item.text) { const next = `${text ? '\n\n' : ''}${item.text}`; text += next; onText?.(next); }
+      // Between searches it says what it does next. Only its last words are the answer.
+      if (web && event.type === 'item.completed' && item?.type === 'agent_message' && item.text) text = item.text;
+      else if (event.type === 'item.completed' && item?.type === 'agent_message' && item.text) { const next = `${text ? '\n\n' : ''}${item.text}`; text += next; onText?.(next); }
       if (event.type === 'turn.completed') finished = true;
       // Codex also reports a lost connection this way, and then goes on by itself.
       if (event.type === 'error' || event.type === 'turn.failed') problem = event.error?.message ?? event.message ?? 'failed';

@@ -39,10 +39,7 @@ const TakeHome = load(async () => (await import('./screens/TakeHomes.tsx')).Take
 const Readiness = load(async () => (await import('./screens/Readiness.tsx')).ReadinessScreen);
 const Companies = load(async () => (await import('./screens/Companies.tsx')).Companies);
 const Company = load(async () => (await import('./screens/Companies.tsx')).CompanyScreen);
-const Projects = load(async () => (await import('./screens/Projects.tsx')).Projects);
-const Revision = load(async () => (await import('./screens/Revision.tsx')).Revision);
 const Mistakes = load(async () => (await import('./screens/Mistakes.tsx')).Mistakes);
-const Statistics = load(async () => (await import('./screens/Statistics.tsx')).Statistics);
 const Resumes = load(async () => (await import('./screens/Resumes.tsx')).Resumes);
 const Posts = load(async () => (await import('./screens/Posts.tsx')).Posts);
 const Dock = load(async () => (await import('./components/Dock.tsx')).Dock);
@@ -99,7 +96,7 @@ function Shell() {
     return () => removeEventListener('mouseup', mouse);
   }, [screen]);
   // Pages with their own parts, such as Practice and its tabs, stay in place while those change.
-  const page = ['practice', 'roadmap', 'notes', 'news', 'jobs', 'settings', 'projects', 'revision', 'posts', 'resumes', 'mistakes'].includes(screen) ? screen : `${screen}/${id}`;
+  const page = ['practice', 'roadmap', 'notes', 'news', 'jobs', 'settings', 'posts', 'resumes', 'mistakes'].includes(screen) ? screen : `${screen}/${id}`;
   useScrollMemory(main, page);
 
   return (
@@ -167,10 +164,7 @@ function Screen({ screen, id }: { screen: string; id: string }) {
     case 'take-homes': return id ? <TakeHome id={Number(id)} /> : <TakeHomes />;
     case 'readiness': return <Readiness />;
     case 'companies': return id ? <Company id={Number(id)} /> : <Companies />;
-    case 'projects': return <Projects view={id} />;
-    case 'revision': return <Revision view={id} />;
     case 'mistakes': return <Mistakes view={id} />;
-    case 'statistics': return <Statistics />;
     case 'resumes': return <Resumes view={id} />;
     case 'posts': return <Posts view={id} />;
     case 'settings': return <SettingsScreen view={id} />;

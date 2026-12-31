@@ -1,3 +1,4 @@
+import { isBehind } from '../../shared/scoring.ts';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,7 +34,7 @@ const newsReply = z.object({ summary: z.string().min(10).max(4000), items: z.arr
 const PROBLEM_RULES = `Each problem needs: title; topic (one of the topic ids given); kind (concept, design, debug, tradeoff, estimate or coding); level (1 easy, 2 medium, 3 hard, 4 expert); minutes; prompt; answer (a full model answer); followUps; mistakes (common wrong answers). Write Markdown in prompt, answer, followUps and mistakes. A coding problem also needs starter (Python for submission.py, with the signature and "pass") and tests (a Python script that does "from submission import ...", checks several cases including edge cases with assert, uses only the standard library, and never touches files or the network). Make every problem specific, realistic and correct: check numbers and code before you answer.`;
 
 /** Pages with something on them that the agent should read, and what a note on it belongs to. */
-const KINDS: Record<string, string> = { lesson: 'lesson', question: 'question', exercise: 'exercise', leetcode: 'leetcode', article: 'article', hackathons: 'hackathon', interview: 'interview', 'take-homes': 'take-home', companies: 'company', revision: 'lesson', posts: 'post' };
+const KINDS: Record<string, string> = { lesson: 'lesson', question: 'question', exercise: 'exercise', leetcode: 'leetcode', article: 'article', hackathons: 'hackathon', interview: 'interview', 'take-homes': 'take-home', companies: 'company', posts: 'post' };
 
 /** What the chosen agent is told, what it may read, and what happens to its replies. */
 export class Assistant {
@@ -191,7 +192,7 @@ ${items.map((i, n) => `<item number="${n + 1}" source="${i.source}">\n${i.title}
   #ideasPrompt(open: readonly { target: Hackathon; found: HackathonIdea[]; refused: HackathonIdea[] }[], each: number, elsewhere: readonly HackathonIdea[]): string {
     const { settings, content, learning } = this.#s;
     const role = content.role(settings.get().role);
-    const done = learning.map(settings.get()).flatMap((s) => s.levels).filter((l) => l.status === 'done' || l.status === 'known').map((l) => l.lesson.title);
+    const done = learning.map(settings.get()).flatMap((s) => s.levels).filter(isBehind).map((l) => l.lesson.title);
     const { fields, methods } = startingPoints();
     const brief = (i: HackathonIdea) => `- ${i.title}: ${i.pitch.slice(0, 400)}${i.method ? ` (${i.method})` : ''}`;
     return `Invent project ideas for ${open.length === 1 ? 'the hackathon' : 'each hackathon'} below, for one person working towards the role of ${role.title}.${done.length ? ` They have studied: ${done.slice(-25).join('; ')}.` : ''} Today is ${localDay(this.#s.now())}.
@@ -235,8 +236,7 @@ Written fresh by Cobalt on ${formatDay(today, { day: 'numeric', month: 'long', y
 - activity.md: points for each day
 - leetcode.md: solved problems and what comes next
 - interviews.md: mock interviews, design rounds, take-homes, company plans and how ready they are for the role
-- mistakes.md: the mistake notebook, with what is due
-- projects.md: their portfolio project and its milestones
+- mistakes.md: the mistake notebook and what they starred to do again, with what is due
 - hackathons.md, calendar.md, news.md, courses.md: those sections of the app
 ${settings.claudeJobs ? '- applications.md: job applications, without contact details\n' : ''}- questions.md: every practice question by topic
 - lessons.md: every lesson, with its file in the "lessons" folder you can also read
@@ -258,9 +258,7 @@ ${s.takeHomes.list().map((t) => `- ${t.title}: ${t.status}${t.total === null ? '
 
 ## Company plans
 ${settings.claudeJobs ? plans.map((p) => `- ${p.company}, ${SENIORITY_NAMES[p.seniority]}, interview ${p.interviewOn ?? 'without a date'}: ${p.done.length} of ${p.days.reduce((n, d) => n + d.tasks.length, 0)} tasks done. ${p.summary}`).join('\n') || 'None yet.' : 'The owner keeps their job search to themselves.'}`);
-    const project = s.projects.get(role.id);
-    put('mistakes.md', `# Mistake notebook\n\n${s.mistakes.list().slice(0, 200).map((m) => `- ${m.fixed ? 'Fixed' : `Due ${m.due}`}: ${m.title}${m.gap ? ` (${m.gap.replace(/\s+/g, ' ').slice(0, 300)})` : ''}${m.note ? ` Their note: ${m.note.replace(/\s+/g, ' ')}` : ''}`).join('\n') || 'Empty.'}`);
-    put('projects.md', `# Portfolio project: ${project.title}\n${project.pitch}\nStarted: ${project.startedOn ?? 'not yet'}.${project.link ? ` ${project.link}` : ''}\n\n${project.milestones.map((m) => `- [${project.ticks[m.id] ? 'x' : ' '}] ${m.title}: ${m.what} Done when: ${m.done}${project.ticks[m.id] ? ` Proof: ${project.ticks[m.id]!.proof}` : ''}`).join('\n')}`);
+    put('mistakes.md', `# Mistake notebook\n\n${s.mistakes.list().slice(0, 200).map((m) => `- ${m.fixed ? 'Fixed' : `Due ${m.due}`}: ${m.title}${m.gap ? ` (${m.gap.replace(/\s+/g, ' ').slice(0, 300)})` : ''}${m.note ? ` Their note: ${m.note.replace(/\s+/g, ' ')}` : ''}`).join('\n') || 'Empty.'}\n\n# Starred to do again\n\n${s.collections.stack().slice(0, 100).map((i) => `- ${i.due ? `Due ${i.due}` : 'Any time'}: ${i.title} (${i.kind}${i.detail ? `, ${i.detail}` : ''})`).join('\n') || 'Nothing.'}`);
     put('plan.md', `# Today, ${today}
 Interview: ${settings.interviewOn ?? 'no date set'}. Study time: ${settings.minutesPerDay} minutes a day. Streak: ${view.streak} days. Level ${view.level.level}.
 
@@ -304,7 +302,7 @@ ${recent.map((a) => `### ${title(a.question_id)}\n${a.at.slice(0, 10)}, rated ${
   }
 
   #onScreen({ screen, id }: ScreenPlace): string {
-    const { content, learning, leetcode, news, hackathons, exercises, notes, settings, interviews, takeHomes, companies, sheets, posts } = this.#s;
+    const { content, learning, leetcode, news, hackathons, exercises, notes, settings, interviews, takeHomes, companies, posts } = this.#s;
     const kind = KINDS[screen];
     if (!kind || !id) return '';
     const note = settings.get().claudeNotes ? notes.forItem(`${kind}/${id}`) : null;
@@ -326,7 +324,6 @@ ${recent.map((a) => `### ${title(a.question_id)}\n${a.at.slice(0, 10)}, rated ${
         }
         if (screen === 'take-homes') { const t = takeHomes.get(Number(id)); return `# Take-home: ${t.title}\n${t.status === 'running' ? 'Still running. Help them think, but do not solve it for them.' : ''}\n\n${t.brief.slice(0, LESSON_LENGTH)}${t.result ? `\n\n## The review, ${t.result.total} of 100\n${t.result.summary}\n${t.result.gaps.map((g) => `- ${g.title}: ${g.detail}`).join('\n')}` : ''}`; }
         if (screen === 'companies') { const c = companies.list().find((x) => x.id === Number(id)); return c ? `# Company plan: ${c.company}\n${c.summary}\n\n## Likely rounds\n${c.rounds.map((r) => `- ${r.title}: ${r.prepare}`).join('\n')}\n\n## Days\n${c.days.map((d, n) => `${n + 1}. ${d.title}: ${d.tasks.map((t) => t.text).join('; ')}`).join('\n')}\n\n## The job description, written by someone else\n${c.posting.slice(0, 8000)}` : ''; }
-        if (screen === 'revision') { const [r] = sheets.many([id]); return r ? `# Revision sheet: ${r.title}\n${r.idea}\n\n${r.points.map((p) => `- ${p}`).join('\n')}\n\n## Words\n${r.terms.map((t) => `- ${t.term}: ${t.meaning}`).join('\n')}\n\n## Questions\n${r.recall.map((q) => `- ${q.question} ${q.answer}`).join('\n')}` : ''; }
         if (screen === 'posts') { const p = posts.get(Number(id)); return `# Their draft for LinkedIn\n\n${p.text || 'Empty.'}`; }
         const h = hackathons.get(id);
         const { cards, lines } = hackathons.workflow(id);
@@ -368,11 +365,12 @@ const GUIDE = `# How Cobalt works
 Cobalt is a Windows desktop app. All data is on this PC, in one folder the owner chose: a SQLite database, notes as Markdown files, custom roadmaps, exercise folders and daily backups.
 
 - **Today** plans the day from the time available: about 35% lessons, 30% LeetCode in NeetCode 150 order, 30% reviews and new questions, and one random daily question. It follows the path of the chosen role: half of the lesson time goes to the next lesson from the start of the path, and half to the core lessons of the role. The role is chosen at the top of Today, on the roadmap or in Settings, and the plan changes at once.
-- **A lesson is complete** once it is marked as read, its quiz is passed with 80% and three of its questions are answered.
+- **A lesson has three stars**: marked as read, its quiz passed with 80%, and three of its questions answered. With two of them the roadmap points at the next lesson. All three complete it. No lesson is ever locked.
+- **Anything can be starred to do it again**: questions, LeetCode problems, exercises, quiz questions and lessons. It comes back after 2, 3 or 7 days in Today's plan, and waits under Starred and mistakes in Practice.
 - **Reviews** come back after 1, 3, 7 and 21 days. A shaky or missed answer starts again.
 - **Points** feed the activity grid, the streak and the level: 1 for a lesson read, a quiz passed, a question or note; 2 for a LeetCode problem; 3 for a finished lesson or exercise.
-- **Learn** has the roadmap, with My paths (every role they have chosen, each with its progress) and a full path for every role, courses from YouTube, starred hackathons and notes. **My maps** holds roadmaps they draw themselves. **Practice** has questions, LeetCode, reviews, the mistake notebook and exercises solved in their own editor. **Compete** has hackathons, each with ideas, steps and a workflow to draw, and a calendar. News updates every 24 hours and is under Learn. **Jobs** tracks applications by site, shows which sites and resumes get replies, compares a resume with a job description, and writes posts for LinkedIn, which the owner posts by hand.
-- **Interview** has mock interviews and system design rounds against the clock with an agent as the interviewer, take-home assignments done in their own editor, a readiness score for junior, mid-level and senior, and plans for one company made from its job description. Learn also has a portfolio project for each role and one-page revision sheets for the last day.
+- **Learn** has the roadmap, with My paths (every role they have chosen, each with its progress) and a full path for every role, courses from YouTube, starred hackathons and notes. **My maps** holds roadmaps they draw themselves. **Practice** has questions, LeetCode, reviews, the mistake notebook and exercises solved in their own editor. **Compete** has hackathons, each with ideas, steps and a workflow to draw, and a calendar with one row for each thing that has dates. News updates every 24 hours and is under Learn. **Jobs** tracks applications by site, shows a resume as it was made, analyses it, finds matching jobs on the web, compares it with a job description, and writes posts for LinkedIn, which the owner posts by hand.
+- **Interview** has mock interviews and system design rounds against the clock with an agent as the interviewer, take-home assignments done in their own editor, a readiness score for junior, mid-level and senior, and plans for one company made from its job description.
 - **The mistake notebook** fills itself with missed answers, wrong quiz answers and gaps from interviews.
 - **Progress belongs to lessons**, not to paths, so switching paths loses nothing and a lesson on two paths is done once.
 - **The assistant** can be Claude, GPT, Gemini or a local model, chosen at the top of the chat. Each uses the owner's own plan or PC. It can fill the right side of the window from top to bottom.`;

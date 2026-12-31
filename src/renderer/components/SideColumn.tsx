@@ -1,14 +1,14 @@
 import { useState } from 'react';
-import { addDays, daysBetween, formatDay, localDay, weekday } from '../../shared/dates.ts';
-import { shade } from '../../shared/scoring.ts';
+import { addDays, formatDay, localDay, weekday } from '../../shared/dates.ts';
+import { isBehind, shade } from '../../shared/scoring.ts';
 import { content, go, plural, useAction, useCall } from '../lib.ts';
 import { DayDialog } from './ActivityGrid.tsx';
 import { Icon } from './marks.tsx';
 import { Dialog, Meter } from './ui.tsx';
 
-/** Focus, progress, the month and playlists: the column beside the main pages. */
-export function SideColumn() {
-  return <aside className="side" aria-label="Your progress and activity"><FocusCard /><Progress /><Month /><Playlists /><Starred /></aside>;
+/** The column beside Today and Practice, with only what belongs to that page. */
+export function SideColumn({ page }: { page: 'today' | 'practice' }) {
+  return <aside className="side" aria-label="Your progress and activity">{page === 'today' ? <><Progress /><Month /></> : <><Playlists /><FocusCard /></>}</aside>;
 }
 
 function FocusCard() {
@@ -50,7 +50,7 @@ function Progress() {
   const solved = new Set(leet.solved.map((s) => s.slug));
   const nc = problems.filter((p) => p.nc150);
   const rows: [string, number, number, string][] = [
-    ['Lessons on your path', levels.filter((l) => l.status === 'done' || l.status === 'known').length, levels.length, 'roadmap'],
+    ['Lessons on your path', levels.filter(isBehind).length, levels.length, 'roadmap'],
     ['Exercises', exercises.filter((e) => passed.includes(e.id)).length, exercises.length, 'practice/exercises'],
     ['NeetCode 150', nc.filter((p) => solved.has(p.slug)).length, nc.length, 'leetcode'],
   ];
@@ -91,20 +91,6 @@ function Month() {
       </div>
       <p className="scale" aria-hidden="true">Less {[0, 1, 2, 3, 4].map((s) => <i key={s} className={`shade-${s}`} />)} More</p>
       {open && <DayDialog day={open} onClose={() => setOpen(null)} />}
-    </section>
-  );
-}
-
-/** The hackathons the owner starred, soonest deadline first. */
-function Starred() {
-  const { data: stars } = useCall('stars.list', 'hackathon');
-  const { data: list } = useCall('hackathons.list');
-  const today = localDay();
-  const starred = (list ?? []).filter((h) => stars?.includes(h.id) && h.endsOn >= today);
-  return (
-    <section className="card">
-      <h2><a href="#/my-hackathons">My hackathons</a></h2>
-      {starred.length ? <ul className="plain-links">{starred.slice(0, 6).map((h) => <li key={h.id}><a href={`#/hackathons/${h.id}`}><span>{h.title}</span><span className="muted">{h.endsOn === today ? 'Today' : `${daysBetween(today, h.endsOn)} d`}</span></a></li>)}</ul> : <p className="muted">Star a hackathon to keep it here.</p>}
     </section>
   );
 }

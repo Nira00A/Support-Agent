@@ -26,6 +26,7 @@ test('first run: the placement quiz builds a path', async ({ cobalt }) => {
 test('a level: read, pass the quiz, answer, earn the stars, and keep them after a restart', async ({ cobalt }) => {
   const { app, page } = await cobalt.start();
   await go(page, '#/roadmap');
+  await page.getByText('Your year').click();
   await expect(today(page)).toHaveClass('shade-0');
   await go(page, `#/lesson/${RAG}`);
 
@@ -58,6 +59,7 @@ test('a level: read, pass the quiz, answer, earn the stars, and keep them after 
   await go(again, `#/lesson/${RAG}`);
   await expect(note(again)).toContainText('Chunk overlap matters.');
   await go(again, '#/roadmap');
+  await again.getByText('Your year').click();
   await expect(today(again)).toHaveClass(/shade-[34]/);
   await expect(again.getByRole('link', { name: /RAG.*complete/ }).getByRole('img', { name: '3 of 3 stars' })).toBeVisible();
 });

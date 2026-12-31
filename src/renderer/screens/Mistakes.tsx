@@ -1,48 +1,76 @@
 import { useState } from 'react';
 import type { Mistake, MistakeSource } from '../../shared/career.ts';
 import { formatDay, localDay } from '../../shared/dates.ts';
-import { REVIEW_STEPS } from '../../shared/scoring.ts';
-import type { Rating } from '../../shared/types.ts';
+import { AGAIN_DAYS, REVIEW_STEPS } from '../../shared/scoring.ts';
+import { AGAIN_KINDS, type AgainKind, type Rating, type StackItem } from '../../shared/types.ts';
 import { Markdown } from '../components/LazyMarkdown.tsx';
-import { Dialog, Empty, Inline, PageHead, Tabs } from '../components/ui.tsx';
-import { call, content, swap, useAction, useAutosave, useCall } from '../lib.ts';
+import { AgainSelect, Dialog, Empty, Inline, PageHead, Tabs } from '../components/ui.tsx';
+import { call, content, keep, swap, toast, useAction, useAutosave, useCall, useKept } from '../lib.ts';
 
 const FROM: Record<MistakeSource, string> = { question: 'Interview question', quiz: 'Lesson quiz', interview: 'Interview round', 'take-home': 'Take-home', own: 'Added by you' };
 const OPEN: Record<MistakeSource, string> = { question: 'Answer it again', quiz: 'Open the lesson', interview: 'Open the round', 'take-home': 'Open the take-home', own: '' };
-type View = 'due' | 'open' | 'fixed';
+type View = 'again' | 'open' | 'fixed';
 
+/** One place for everything to come back to: what the owner starred, and what went wrong. */
 export function Mistakes({ view }: { view: string }) {
   const { data } = useCall('mistakes.list');
+  const { data: stack } = useCall('stars.stack');
   const [adding, setAdding] = useState(false);
   const [topic, setTopic] = useState('');
-  if (!data) return null;
+  if (!data || !stack) return null;
   const today = localDay();
-  const parts: Record<View, Mistake[]> = {
-    due: data.filter((m) => !m.fixed && m.due !== null && m.due <= today),
-    open: data.filter((m) => !m.fixed && (m.due === null || m.due > today)),
-    fixed: data.filter((m) => m.fixed),
-  };
-  const on: View = view === 'open' || view === 'fixed' || view === 'due' ? view : parts.due.length ? 'due' : 'open';
-  const { topics } = content().index;
-  const weakest = topics.map((t) => ({ ...t, count: data.filter((m) => m.topic === t.id && !m.fixed).length })).filter((t) => t.count > 0).sort((a, b) => b.count - a.count);
-  const shown = parts[on].filter((m) => !topic || m.topic === topic);
+  const isDue = (m: Mistake) => m.due !== null && m.due <= today;
+  const open = data.filter((m) => !m.fixed).sort((a, b) => Number(isDue(b)) - Number(isDue(a)));
+  const fixed = data.filter((m) => m.fixed);
+  const on: View = view === 'again' || view === 'fixed' || view === 'open' ? view : stack.length === 0 && open.length > 0 ? 'open' : 'again';
+  const topics = content().index.topics.filter((t) => open.some((m) => m.topic === t.id));
+  const shown = (on === 'fixed' ? fixed : open).filter((m) => on === 'fixed' || !topic || m.topic === topic);
   return (
-    <div className="page">
-      <PageHead title="Mistakes" detail={`What went wrong comes back after ${REVIEW_STEPS.join(', ')} days, until you get it right each time.`}><button type="button" className="primary" onClick={() => setAdding(true)}>Add a weak point</button></PageHead>
-      <div className="with-side">
-        <div>
-          <Tabs label="Mistakes" value={on} onChange={(v) => swap(`mistakes/${v}`)} tabs={[{ id: 'due', label: `To go over (${parts.due.length})` }, { id: 'open', label: `Coming later (${parts.open.length})` }, { id: 'fixed', label: `Fixed (${parts.fixed.length})` }]} />
-          {shown.length === 0 && <Empty>{data.length === 0 ? 'No mistakes yet. Missed quiz answers, shaky questions and interview gaps are collected here by themselves.' : on === 'due' ? 'Nothing left for today.' : on === 'open' ? 'Nothing is waiting.' : 'Nothing is fixed yet. It takes four right answers in a row.'}</Empty>}
+    <div className="page narrow-list">
+      <PageHead title="Starred and mistakes" detail={on === 'again' ? `Star anything you want to do again. It comes back after ${AGAIN_DAYS} days, or when you choose.` : `What went wrong comes back after ${REVIEW_STEPS.join(', ')} days, until you get it right each time.`}>{on !== 'again' && <button type="button" onClick={() => setAdding(true)}>Add a weak point</button>}</PageHead>
+      <Tabs label="Starred and mistakes" value={on} onChange={(v) => swap(`mistakes/${v}`)} tabs={[{ id: 'again', label: `Do again (${stack.length})`, icon: 'star' }, { id: 'open', label: `Mistakes (${open.length})` }, { id: 'fixed', label: `Fixed (${fixed.length})` }]} />
+      {on === 'again' ? <Again stack={stack} /> : (
+        <>
+          {on === 'open' && topics.length > 1 && <div className="search-line"><select aria-label="Topic" value={topic} onChange={(e) => setTopic(e.target.value)}><option value="">All topics</option>{topics.map((t) => <option key={t.id} value={t.id}>{t.title} ({open.filter((m) => m.topic === t.id).length})</option>)}</select></div>}
+          {shown.length === 0 && <Empty>{on === 'fixed' ? 'Nothing is fixed yet. It takes four right answers in a row.' : 'No mistakes yet. Missed quiz answers, shaky questions and interview gaps are collected here by themselves.'}</Empty>}
           <div className="stack">{shown.map((m) => <Entry key={m.id} item={m} />)}</div>
-        </div>
-        <aside className="card">
-          <h2>Weakest topics</h2>
-          {weakest.length === 0 ? <p className="muted">No open weak points.</p> : <ul className="plain topic-list">{weakest.slice(0, 10).map((t) => <li key={t.id}><button type="button" className="chat-link" aria-pressed={topic === t.id} onClick={() => setTopic(topic === t.id ? '' : t.id)}><span>{t.title}</span><small className="muted">{t.count}</small></button></li>)}</ul>}
-          {topic && <button type="button" className="quiet" onClick={() => setTopic('')}>Show every topic</button>}
-        </aside>
-      </div>
+        </>
+      )}
       {adding && <Add onClose={() => setAdding(false)} />}
     </div>
+  );
+}
+
+const KINDS: Record<AgainKind, string> = { question: 'Question', leetcode: 'LeetCode', exercise: 'Exercise', quiz: 'Quiz question', lesson: 'Lesson' };
+
+function Again({ stack }: { stack: StackItem[] }) {
+  const [kind, setKind] = useKept<AgainKind | ''>('again-kind', '');
+  const today = localDay();
+  const kinds = AGAIN_KINDS.filter((k) => stack.some((i) => i.kind === k));
+  const list = stack.filter((i) => !kinds.includes(kind as AgainKind) || i.kind === kind);
+  if (stack.length === 0) return <Empty>Nothing is starred. Press the star on a question, LeetCode problem, exercise, quiz question or lesson, and it waits here until it is time to do it again.</Empty>;
+  const parts: [string, StackItem[]][] = [['Do again now', list.filter((i) => i.due !== null && i.due <= today)], ['Coming back', list.filter((i) => i.due !== null && i.due > today)], ['Any time', list.filter((i) => i.due === null)]];
+  return (
+    <>
+      {kinds.length > 1 && <div className="chips" role="group" aria-label="Kind"><button type="button" className="chip" aria-pressed={!kinds.includes(kind as AgainKind)} onClick={() => setKind('')}>Everything</button>{kinds.map((k) => <button key={k} type="button" className="chip" aria-pressed={kind === k} onClick={() => setKind(k)}>{KINDS[k]} {stack.filter((i) => i.kind === k).length}</button>)}</div>}
+      {parts.map(([name, items]) => items.length > 0 && (
+        <section key={name} className="again" aria-label={name}>
+          <h2>{name}</h2>
+          <ul className="rows">{items.map((i) => <AgainRow key={i.kind + i.ref} item={i} />)}</ul>
+        </section>
+      ))}
+    </>
+  );
+}
+
+function AgainRow({ item: i }: { item: StackItem }) {
+  const set = useAction('stars.set');
+  return (
+    <li>
+      <a href={`#/${i.route}`} onClick={() => { if (i.kind === 'quiz') keep(`lesson-tab:${i.route.slice(7)}`, 'quiz'); }}><span><Inline text={i.title} /><small className="muted">{KINDS[i.kind]}{i.detail && `, ${i.detail}`}</small></span></a>
+      <AgainSelect kind={i.kind} id={i.ref} />
+      <button type="button" aria-label={`Done with ${i.title}`} onClick={() => set.mutate({ kind: i.kind, ref: i.ref, on: false }, { onSuccess: () => toast('Done. The star is removed.') })}>Done</button>
+    </li>
   );
 }
 

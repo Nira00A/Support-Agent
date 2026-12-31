@@ -30,6 +30,7 @@ export const DEFAULT_SETTINGS: Settings = {
   shareName: '',
   shareHeadline: '',
   shareLink: '',
+  jobsWhere: '',
 };
 
 export class SettingsStore {

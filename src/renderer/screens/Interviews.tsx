@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { DESIGN_MINUTES, DESIGN_STAGES, MOCK_MINUTES, SENIORITIES, SENIORITY_NAMES, type InterviewKind, type Round, type Seniority } from '../../shared/career.ts';
 import { formatDay } from '../../shared/dates.ts';
-import { NeedsAgent, useAgent } from '../components/AgentTask.tsx';
+import { AgentPicker, useAgent } from '../components/AgentTask.tsx';
 import { toneOf } from '../components/Result.tsx';
 import { Choice, Empty, Inline, PageHead } from '../components/ui.tsx';
 import { content, go, plural, useAction, useCall, useKept } from '../lib.ts';
@@ -41,8 +41,8 @@ export function Mock() {
             <div><span className="label">Level</span><Choice label="Level" value={seniority} options={levels} onChange={setSeniority} /></div>
             <div><span className="label">Length</span><Choice label="Length" value={minutes} options={MOCK_MINUTES.map((m) => ({ value: m, label: `${m} min` }))} onChange={setMinutes} /></div>
           </div>
-          <NeedsAgent agent={agent} />
-          <div className="actions"><button type="submit" className="primary" disabled={!agent.ready || start.isPending}>Start the interview</button><span className="muted">About {plural(Math.max(2, Math.round(minutes / 7)), 'question')}. The clock stops while {agent.name} thinks.</span></div>
+          <div className="actions"><button type="submit" className="primary" disabled={!agent.ready || start.isPending}>Start the interview</button><AgentPicker agent={agent} /></div>
+          <p className="hint">About {plural(Math.max(2, Math.round(minutes / 7)), 'question')}. The clock stops while the interviewer thinks.</p>
         </form>
         <Rounds kind="mock" />
       </div>
@@ -77,8 +77,7 @@ export function Design() {
             {source === 'surprise' && <p className="muted">One you have not had yet, for {role.title}.</p>}
             {source === 'choose' && <label>Problem to solve<select value={chosen.id} onChange={(e) => setQuestion(e.target.value)}>{problems.map((p) => <option key={p.id} value={p.id}>{p.title.replaceAll('`', '')}</option>)}</select></label>}
             {source === 'own' && <label>Your problem<textarea value={own} required placeholder="Design a service that answers questions about a company's contracts for 2,000 employees." onChange={(e) => setOwn(e.target.value)} /></label>}
-            <NeedsAgent agent={agent} />
-            <div className="actions"><button type="submit" className="primary" disabled={!agent.ready || start.isPending || (source === 'own' && own.trim().length < 15)}>Start the round</button></div>
+            <div className="actions"><button type="submit" className="primary" disabled={!agent.ready || start.isPending || (source === 'own' && own.trim().length < 15)}>Start the round</button><AgentPicker agent={agent} /></div>
           </form>
           <section className="card">
             <h2>How the {minutes} minutes are spent</h2>

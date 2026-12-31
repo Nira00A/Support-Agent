@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { DESIGN_STAGES, SENIORITY_NAMES, type Interview } from '../../shared/career.ts';
-import { Busy, NeedsAgent, useAgent } from '../components/AgentTask.tsx';
+import { AgentPicker, Busy, useAgent } from '../components/AgentTask.tsx';
 import { Markdown } from '../components/LazyMarkdown.tsx';
 import { Robot } from '../components/marks.tsx';
 import { Result } from '../components/Result.tsx';
@@ -51,7 +51,7 @@ function Room({ round }: { round: Interview }) {
         <section className="talk" aria-label="Conversation">
           <Talk round={round} thinking={thinking} name={agent.name} />
           {round.status === 'running' && !thinking && (round.waiting
-            ? <div className="stack"><NeedsAgent agent={agent} /><p className="notice">Your answer is saved, but {agent.name} has not replied. <button type="button" className="link" disabled={!agent.ready} onClick={() => reply.mutate(id)}>Ask for the reply</button></p></div>
+            ? <div className="stack"><p className="notice">Your answer is saved, but the reply has not come. <button type="button" className="link" disabled={!agent.ready} onClick={() => reply.mutate(id)}>Ask for the reply</button></p><AgentPicker agent={agent} /></div>
             : (
               <form className="say" onSubmit={(e) => { e.preventDefault(); void answer(); }}>
                 {left <= 0 && <p className="notice">The time is up. Send what you have, and the round closes.</p>}
@@ -61,7 +61,7 @@ function Room({ round }: { round: Interview }) {
             ))}
           {round.status === 'asked' && (scoring
             ? <Busy job="interview">{agent.name} is going through your answers. This can take a minute or two.</Busy>
-            : <div className="card finish"><h2>The round is over</h2><p>{agent.name} grades each area from 1 to 5 against the model answers, and Cobalt works out the score.</p><NeedsAgent agent={agent} /><div className="actions"><button type="button" className="primary" disabled={!agent.ready} onClick={() => score.mutate(id)}>Get my score</button><span className="muted">{agent.cost}</span></div></div>)}
+            : <div className="card finish"><h2>The round is over</h2><p>{agent.name} grades each area from 1 to 5 against the model answers, and Cobalt works out the score.</p><div className="actions"><button type="button" className="primary" disabled={!agent.ready} onClick={() => score.mutate(id)}>Get my score</button><AgentPicker agent={agent} /></div></div>)}
         </section>
         {design && <FlowBoard key={id} title="Drawing board" empty="Add a card for each part of the system, then join them in the order a request travels." load={() => call('interviews.board', id)} save={(flow) => call('interviews.saveBoard', { id, ...flow })} />}
       </div>

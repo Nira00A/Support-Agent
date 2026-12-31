@@ -1,5 +1,5 @@
 import type { Day } from '../../shared/dates.ts';
-import { QUIZ_PASS, SECTION_QUESTIONS } from '../../shared/scoring.ts';
+import { MOVE_ON_STARS, QUIZ_PASS, SECTION_QUESTIONS } from '../../shared/scoring.ts';
 import type { Cluster, ClusterLevel, LessonProgress, MapStage, QuizResult, Rating, Settings, TopicStrength } from '../../shared/types.ts';
 import type { PlacementQuestion, PlacementResult } from '../../shared/api.ts';
 import type { Activity, Clock } from './activity.ts';
@@ -45,13 +45,12 @@ export class Learning {
     return new Map(lessonIds.map((id) => {
       const row = rows.get(id);
       const quiz = best.get(id);
-      return [id, {
-        read: Boolean(row?.read_at),
-        known: Boolean(row?.known),
-        completed: Boolean(row?.completed_at),
-        bestQuiz: quiz ? { score: quiz.score, total: quiz.total } : null,
-        answered: this.#content.lessonQuestions(id).filter((q) => answered.has(q)),
-      }];
+      const read = Boolean(row?.read_at);
+      const completed = Boolean(row?.completed_at);
+      const bestQuiz = quiz ? { score: quiz.score, total: quiz.total } : null;
+      const done = this.#content.lessonQuestions(id).filter((q) => answered.has(q));
+      const stars = Number(read) + Number(passes({ bestQuiz })) + Number(done.length >= SECTION_QUESTIONS);
+      return [id, { read, known: Boolean(row?.known), completed, stars, passed: completed || stars >= MOVE_ON_STARS, bestQuiz, answered: done }];
     }));
   }
 
@@ -146,14 +145,13 @@ export class Learning {
       levels: stage.lessons.map((id) => {
         const lesson = this.#content.lesson(id);
         const p = all.get(id)!;
-        const finished = p.completed || p.known;
-        const isCurrent = !finished && !currentFound;
+        const isCurrent = !p.passed && !p.known && !currentFound;
         if (isCurrent) currentFound = true;
         return {
           lesson,
           order: ++order,
           stars: { notes: p.read, quiz: lesson.hasQuiz ? passes(p) : null, questions: Math.min(p.answered.length, SECTION_QUESTIONS) },
-          status: p.completed ? 'done' as const : p.known ? 'known' as const : isCurrent ? 'current' as const : 'open' as const,
+          status: p.completed ? 'done' as const : p.known ? 'known' as const : p.passed ? 'passed' as const : isCurrent ? 'current' as const : 'open' as const,
         };
       }),
     }));
@@ -196,4 +194,4 @@ export class Learning {
   }
 }
 
-const passes = (p: LessonProgress) => p.bestQuiz !== null && p.bestQuiz.score / p.bestQuiz.total >= QUIZ_PASS;
+const passes = (p: Pick<LessonProgress, 'bestQuiz'>) => p.bestQuiz !== null && p.bestQuiz.score / p.bestQuiz.total >= QUIZ_PASS;

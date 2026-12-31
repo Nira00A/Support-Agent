@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test';
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import JSZip from 'jszip';
+import { readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { choosing, collectLinks, expect, go, openedLinks, test } from './cobalt.ts';
+import { choosing, collectLinks, expect, go, openApp, openedLinks, test } from './cobalt.ts';
 
 const JOB = 'Acme is hiring an AI Engineer. You will ship retrieval systems to production, write Python every day, measure quality with evaluations, and work with our platform team on Kubernetes.';
 const RESUME = 'Priya Example. Applied AI engineer. Built a search service in Python that answers 2,000 questions a day. Wrote an evaluation set of 300 questions and raised recall at five from 61% to 84%.';
@@ -42,7 +43,7 @@ test('a mock interview asks follow-ups, scores the answers and fills the mistake
   await expect(page.getByText('You were clear and used numbers.')).toBeVisible();
 
   await page.getByRole('link', { name: 'mistake notebook' }).click();
-  await page.getByRole('tab', { name: 'Coming later (1)' }).click();
+  await page.getByRole('tab', { name: 'Mistakes (1)' }).click();
   await expect(page.getByRole('heading', { name: 'Freshness of the index' })).toBeVisible();
   await go(page, '#/readiness');
   await expect(page.getByRole('radio')).toHaveCount(3);
@@ -108,52 +109,11 @@ test('a company plan is made from the job description and followed day by day', 
   await expect(page.getByRole('radio', { name: /One topic/ })).toBeChecked();
 });
 
-test('a portfolio project moves one milestone at a time', async ({ cobalt }) => {
-  const { page } = await cobalt.start();
-  await go(page, '#/projects');
-  await page.getByRole('button', { name: 'Start this project' }).click();
-  const proof = page.getByRole('textbox', { name: /^Proof for/ });
-  await expect(proof).toHaveCount(1);
-  await proof.fill('https://github.com/example/project');
-  await page.getByRole('button', { name: 'Mark as reached' }).click();
-  await expect(page.getByText(/^1 of 6 milestones/)).toBeVisible();
-  await page.reload();
-  await expect(page.getByText(/^1 of 6 milestones/)).toBeVisible();
-});
-
-test('a revision sheet hides its answers, is rewritten by the agent and saved as PDF', async ({ cobalt }) => {
-  const { app, page } = await cobalt.start();
-  await go(page, '#/revision');
-  const sheet = page.locator('.sheet').first();
-  await expect(sheet.getByRole('heading', { name: 'Know this' })).toBeVisible();
-  await page.getByRole('button', { name: 'Write a better one' }).click();
-  await expect(sheet.getByText('Look it up, then answer.')).toBeVisible();
-  await page.getByRole('checkbox', { name: 'Ask me first' }).check();
-  await expect(sheet.getByText('Look it up, then answer.')).toBeHidden();
-  await page.getByRole('button', { name: 'Show the sheet' }).click();
-  await expect(sheet.getByText('Look it up, then answer.')).toBeVisible();
-  const file = join(cobalt.root, 'sheets.pdf');
-  await app.evaluate(({ dialog }, path) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: path }); }, file);
-  const all = page.getByRole('button', { name: /^All \d+ as PDF/ });
-  const lessons = Number((await all.innerText()).match(/\d+/)![0]);
-  await all.click();
-  await expect(page.getByText(`Saved to ${file}`)).toBeVisible({ timeout: 20_000 });
-  expect(readFileSync(file).subarray(0, 4).toString()).toBe('%PDF');
-  // One page for each lesson, however long it is.
-  expect(readFileSync(file, 'latin1').match(/\/Type\s*\/Page\b/g)).toHaveLength(lessons);
-  await expect(page.locator('.print-pages')).toHaveCount(0);
-
-  // The same file shows that the installed app can read a PDF resume.
-  await choosing(app, file);
-  await go(page, '#/resumes');
-  await page.getByRole('button', { name: 'Add from a file' }).click();
-  await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Text' })).toHaveValue(/Look it up, then answer\./);
-});
-
 test('a LinkedIn post is written, illustrated, given a screenshot and opened for posting by hand', async ({ cobalt }) => {
   const { app, page } = await cobalt.start();
   await collectLinks(app);
   await go(page, '#/settings/apps');
+  await openApp(page, 'LinkedIn');
   await page.getByRole('textbox', { name: 'Name on pictures' }).fill('Priya Example');
   await page.locator('form').filter({ hasText: 'Name on pictures' }).getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Signed as you')).toBeVisible();
@@ -177,30 +137,81 @@ test('a LinkedIn post is written, illustrated, given a screenshot and opened for
   await expect(page.getByRole('complementary', { name: 'Your posts' }).getByText(/^Shared/)).toBeVisible();
 });
 
-test('a resume is matched with a job, and statistics show which resume gets replies', async ({ cobalt }) => {
+/** A one-page PDF with real words in it, written out by hand. */
+function pdf(lines: string[]): Buffer {
+  const drawn = lines.map((l, i) => `BT /F1 ${i === 0 ? 24 : 12} Tf 72 ${740 - i * 26} Td (${l}) Tj ET`).join('\n');
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>', `<< /Length ${drawn.length} >>\nstream\n${drawn}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+  let out = '%PDF-1.4\n';
+  const at = objects.map((o, i) => { const start = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return start; });
+  const table = out.length;
+  out += `xref\n0 6\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${table}\n%%EOF\n`;
+  return Buffer.from(out, 'latin1');
+}
+
+test('a resume is shown as the PDF it is, read by the agent, and jobs for it are found on the web', async ({ cobalt }) => {
   const { app, page } = await cobalt.start();
-  const file = join(cobalt.root, 'Applied AI.txt');
-  writeFileSync(file, RESUME);
+  const file = join(cobalt.root, 'Applied AI.pdf');
+  writeFileSync(file, pdf(['Priya Example', 'priya@example.com', ...RESUME.match(/.{1,70}(?: |$)/g)!]));
+  await choosing(app, file);
+  await collectLinks(app);
+  await go(page, '#/resumes');
+  await page.getByRole('button', { name: 'Choose a file' }).click();
+  const sheet = page.getByRole('img', { name: 'Applied AI, page 1 of 1' });
+  await expect(sheet).toBeVisible();
+  // Something is really drawn on it: dark letters on white paper.
+  const ink = await sheet.evaluate((c) => { const { width, height } = c as HTMLCanvasElement; const { data } = (c as HTMLCanvasElement).getContext('2d')!.getImageData(0, 0, width, height); let dark = 0; for (let i = 0; i < data.length; i += 4) if (data[i]! < 90) dark++; return dark / (width * height); });
+  expect(ink).toBeGreaterThan(0.002); expect(ink).toBeLessThan(0.2);
+
+  // Adding it is enough: it is read first, and then the search starts by itself.
+  const found = page.locator('.found li');
+  await expect(found).toHaveCount(2);
+  await expect(found.first()).toContainText('Acme Search');
+  await expect(page.getByText('Made Up')).toHaveCount(0);
+  const calls = readFileSync(join(cobalt.root, 'claude.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { args: string[]; prompt: string });
+  const search = calls.find((c) => c.prompt.includes('Search the web for jobs'))!;
+  expect(search.args[search.args.indexOf('--tools') + 1]).toBe('WebSearch');
+  expect(calls.some((c) => c.prompt.includes('priya@example.com'))).toBe(false);
+  await found.first().getByRole('button', { name: 'Open the job' }).click();
+  await expect.poll(() => openedLinks(app)).toEqual(['https://boards.greenhouse.io/acmesearch/jobs/4012?gh_src=x']);
+  await found.first().getByRole('button', { name: 'Save to Applications' }).click();
+  await expect(found.first().getByText('In Applications')).toBeVisible();
+  await page.getByRole('tab', { name: 'What it says' }).click();
+  await expect(page.getByText('You build search systems and measure them.')).toBeVisible();
+
+  // It is still there, drawn the same, after a restart, even when the first file is gone.
+  await app.close();
+  rmSync(file);
+  const { page: again } = await cobalt.open();
+  await go(again, '#/resumes');
+  await expect(again.getByRole('img', { name: 'Applied AI, page 1 of 1' })).toBeVisible();
+  await go(again, '#/jobs');
+  await expect(again.getByRole('button', { name: 'Acme Search' })).toBeVisible();
+});
+
+test('a Word resume looks like the document, and is held against one job', async ({ cobalt }) => {
+  const { app, page } = await cobalt.start();
+  const zip = new JSZip();
+  const part = (name: string, body: string) => zip.file(name, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${body}`);
+  part('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+  part('_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  part('word/_rels/document.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/priya" TargetMode="External"/></Relationships>');
+  part('word/document.xml', `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val="C00000"/><w:sz w:val="40"/></w:rPr><w:t>Priya Example</w:t></w:r></w:p><w:p><w:hyperlink r:id="rId5"><w:r><w:t>My site</w:t></w:r></w:hyperlink></w:p><w:p><w:r><w:t>${RESUME}</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1000" w:right="1000" w:bottom="1000" w:left="1000"/></w:sectPr></w:body></w:document>`);
+  const file = join(cobalt.root, 'General.docx');
+  writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
   await choosing(app, file);
   await go(page, '#/resumes');
-  await page.getByRole('button', { name: 'Add from a file' }).click();
-  await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Name' })).toHaveValue('Applied AI');
-  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Choose a file' }).click();
+  const name = page.getByRole('document', { name: 'General' }).getByText('Priya Example', { exact: true });
+  await expect(name).toHaveCSS('color', 'rgb(192, 0, 0)');
+  await expect(name).toHaveCSS('font-weight', /bold|700/);
+  await expect(page.getByRole('document', { name: 'General' }).locator('a[href]')).toHaveCount(0);
+  await expect(page.locator('.found li')).toHaveCount(2);
+
+  await page.getByRole('tab', { name: 'Check a job' }).click();
   await page.getByRole('textbox', { name: 'Job description' }).fill(JOB);
   await page.getByRole('button', { name: 'Check the match' }).click();
   await expect(page.getByRole('heading', { name: 'AI Engineer at Acme' })).toBeVisible();
   await expect(page.getByRole('img', { name: 'Match: 67 of 100' })).toBeVisible();
-
-  await go(page, '#/jobs');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox', { name: 'Company' }).fill('Acme');
-  await dialog.getByRole('combobox', { name: 'Resume you sent' }).selectOption({ label: 'Applied AI' });
-  await dialog.getByRole('combobox', { name: 'Status' }).selectOption('interview');
-  await dialog.getByRole('button', { name: 'Save' }).click();
-  await go(page, '#/statistics');
-  await expect(page.getByText('1 of 1 application got a reply, 100%.')).toBeVisible();
-  await expect(page.getByRole('row', { name: /Applied AI/ })).toContainText('too few to judge');
 });
 
 test('every page can be reached from the bar, the strip and the search', async ({ cobalt }) => {
@@ -223,7 +234,7 @@ test('the new pages fit a small window with the agent open beside them', async (
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1024, 700));
   await page.getByRole('button', { name: 'Open agent' }).click();
   await page.getByRole('button', { name: 'Full height' }).click();
-  for (const screen of ['today', 'mock', 'design', 'take-homes', 'readiness', 'companies', 'projects', 'revision', 'mistakes', 'jobs', 'statistics', 'resumes', 'posts']) {
+  for (const screen of ['today', 'mock', 'design', 'take-homes', 'readiness', 'companies', 'mistakes', 'jobs', 'resumes', 'posts', 'calendar', 'settings/apps', 'practice', 'leetcode', 'hackathons', 'roadmap']) {
     await go(page, `#/${screen}`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const over = await page.locator('main').evaluate((m) => m.scrollWidth - m.clientWidth);
@@ -240,7 +251,7 @@ test('a post that is still being written is kept when the page is left', async (
   await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
   await go(page, '#/mistakes');
   await expect(page.getByText('Your post is ready under LinkedIn posts')).toBeVisible();
-  await expect(page.getByRole('heading', { level: 1, name: 'Mistakes' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Starred and mistakes' })).toBeVisible();
   await go(page, '#/posts');
   await expect(page.getByRole('complementary', { name: 'Your posts' }).getByText(/changed my mind/)).toBeVisible();
 });

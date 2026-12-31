@@ -4,11 +4,9 @@ export interface Section { label: string; path: string; owns: string[]; pages?: 
 
 export const SECTIONS: Section[] = [
   { label: 'Today', path: 'today', owns: ['today'] },
-  { label: 'Learn', path: 'roadmap', owns: ['roadmap', 'lesson', 'courses', 'course', 'video', 'projects', 'revision', 'my-hackathons', 'notes', 'note', 'news', 'article'], pages: [
+  { label: 'Learn', path: 'roadmap', owns: ['roadmap', 'lesson', 'courses', 'course', 'video', 'my-hackathons', 'notes', 'note', 'news', 'article'], pages: [
     { label: 'Roadmap', path: 'roadmap', about: 'Your path, lesson by lesson' },
     { label: 'Courses', path: 'courses', about: 'YouTube playlists with notes' },
-    { label: 'Projects', path: 'projects', about: 'One portfolio project per role' },
-    { label: 'Revision sheets', path: 'revision', about: 'A page per lesson for the last day' },
     { label: 'My hackathons', path: 'my-hackathons', about: 'The ones you starred' },
     { label: 'Notes', path: 'notes', about: 'Linked notes and their graph' },
     { label: 'News', path: 'news', about: 'AI news, every 24 hours' },
@@ -19,7 +17,7 @@ export const SECTIONS: Section[] = [
     { label: 'LeetCode', path: 'leetcode', about: 'NeetCode 150 and what comes next' },
     { label: 'Exercises', path: 'practice/exercises', about: 'Code in your own editor' },
     { label: 'Reviews', path: 'practice/reviews', about: 'What is due again today' },
-    { label: 'Mistakes', path: 'mistakes', about: 'Your weak points, until they are fixed' },
+    { label: 'Starred and mistakes', path: 'mistakes', about: 'What to do again, in one place' },
   ] },
   { label: 'Interview', path: 'mock', owns: ['mock', 'interview', 'design', 'take-homes', 'readiness', 'companies'], pages: [
     { label: 'Mock interviews', path: 'mock', about: 'Timed, with follow-ups and a score' },
@@ -32,10 +30,9 @@ export const SECTIONS: Section[] = [
     { label: 'Hackathons', path: 'hackathons', about: 'Open now, with ideas for you' },
     { label: 'Calendar', path: 'calendar', about: 'Everything with a date' },
   ] },
-  { label: 'Jobs', path: 'jobs', owns: ['jobs', 'statistics', 'resumes', 'posts'], pages: [
+  { label: 'Jobs', path: 'jobs', owns: ['jobs', 'resumes', 'posts'], pages: [
     { label: 'Applications', path: 'jobs', about: 'What you sent, by site' },
-    { label: 'Statistics', path: 'statistics', about: 'Which sites and resumes get replies' },
-    { label: 'Resume match', path: 'resumes', about: 'Your resume against a job' },
+    { label: 'Resume match', path: 'resumes', about: 'What it says, and jobs that fit it' },
     { label: 'LinkedIn posts', path: 'posts', about: 'Share what you learned' },
   ] },
   { label: 'Settings', path: 'settings', owns: ['settings'] },

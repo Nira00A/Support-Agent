@@ -121,7 +121,8 @@ function Bell({ today }: { today: TodayView | undefined }) {
   const due = (reviews?.length ?? 0) + (leet?.due.length ?? 0);
   const items: { text: string; detail: string; route: string; late?: boolean }[] = [
     ...(due ? [{ text: `${plural(due, 'review')} due`, detail: 'Questions you were unsure of', route: 'practice/reviews' }] : []),
-    ...(today?.weakPoints ? [{ text: `${plural(today.weakPoints, 'weak point')} to go over`, detail: 'From your mistake notebook', route: 'mistakes' }] : []),
+    ...(today?.again.length ? [{ text: `${plural(today.again.length, 'starred problem')} to do again`, detail: 'You starred them a few days ago', route: 'mistakes/again' }] : []),
+    ...(today?.weakPoints ? [{ text: `${plural(today.weakPoints, 'weak point')} to go over`, detail: 'From your mistake notebook', route: 'mistakes/open' }] : []),
     ...(today?.deadlines ?? []).map((d) => ({ text: d.title, detail: d.daysLeft === 0 ? 'Ends today' : `${plural(d.daysLeft, 'day')} left`, route: `hackathons/${d.id}`, late: d.daysLeft <= 1 })),
     ...(today?.nextSteps ?? []).map((s) => ({ text: `${s.company}: ${s.text || 'next step'}`, detail: s.overdue ? `Was due ${formatDay(s.day)}` : formatDay(s.day), route: `jobs/${s.id}`, late: s.overdue })),
     ...([['News', news?.sync.error, 'news'], ['Hackathons', hackathons?.sync.error, 'hackathons'], ['LeetCode', leet?.sync.error, 'settings/apps']] as const).flatMap(([name, error, route]) => (error ? [{ text: `${name} did not update`, detail: error, route }] : [])),

@@ -14,7 +14,7 @@ it('opens a real release 1 folder with nothing lost', () => {
   cpSync(join(import.meta.dirname, '..', 'fixtures', 'release-1'), dir, { recursive: true });
   const now = () => new Date(`${DAY}T10:00:00`);
   const s = createServices({ db: Db.open(dir, now()), content: content(), checkScript, now });
-  expect(listBackups(dir)[0]).toContain('before-update-5');
+  expect(listBackups(dir)[0]).toContain('before-update-6');
   expect(s.settings.get()).toMatchObject({ onboarded: true, interviewOn: '2027-02-01', leetcodeInPlan: true });
   expect(s.learning.progress(RAG)).toMatchObject({ completed: true, bestQuiz: { score: 5, total: 5 } });
   expect(s.learning.map(s.settings.get()).flatMap((x) => x.levels).find((l) => l.lesson.id === RAG)!.stars).toEqual({ notes: true, quiz: true, questions: 3 });
@@ -37,8 +37,9 @@ it('works out levels at their edges', () => {
 describe('collections', () => {
   it('stars, playlists and an order that sticks', () => {
     const { collections: c } = setup();
-    c.star('question', 'a', true); c.star('question', 'a', true); c.star('question', 'b', true); c.star('question', 'b', false);
-    expect(c.stars('question')).toEqual(['a']);
+    const [one, two] = content().index.questions.map((q) => q.id) as [string, string];
+    c.star('question', one, true); c.star('question', one, true); c.star('question', two, true); c.star('question', two, false);
+    expect(c.stars('question')).toEqual([one]);
     const id = c.savePlaylist({ title: 'RAG round', questions: ['b', 'a', 'b'] });
     c.savePlaylist({ id, title: 'RAG round 1', questions: ['a', 'b', 'c'] });
     expect(c.playlists()).toEqual([{ id, title: 'RAG round 1', questions: ['a', 'b', 'c'] }]);

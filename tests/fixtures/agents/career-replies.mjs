@@ -9,7 +9,13 @@ export function careerReply(schema, prompt) {
   if (has('reply')) { const done = /Set "done" to true/.test(prompt); return { reply: done ? 'Good, that covers it.' : 'How would you measure that?', done }; }
   if (has('areas')) return { areas: grade(prompt), summary: 'You were clear and used numbers.', good: ['You started with the user.'], gaps, next: 'Practise explaining how an index stays fresh.', ...(has('questions') ? { questions: ['Why did you pick this structure?'] } : {}) };
   if (has('brief')) return { title: 'Rank support tickets', brief: 'Build a script that ranks tickets by urgency.', answer: 'A strong solution measures itself on labelled tickets.', minutes: 60 };
-  if (has('recall')) return { idea: 'Look it up, then answer.', points: ['Chunk, embed, search, answer.', 'Measure recall before blaming the model.'], terms: [{ term: 'Recall at 5', meaning: 'How often the right piece is among the first five.' }], traps: ['Blaming the model for a search that missed.'], example: '', recall: [{ question: 'What do you check first?', answer: 'Whether the right piece was found.' }] };
+  if (has('fixes')) return { summary: 'You build search systems and measure them.', roles: ['Applied AI Engineer', 'Search Engineer', 'LLM Engineer'], strengths: ['A number behind the recall work.'], fixes: [{ what: 'No link between the work and its users.', how: 'Say who used the search service.' }] };
+  if (has('jobs')) return { jobs: [
+    { title: 'Applied AI Engineer', company: 'Acme Search', place: 'Berlin', link: 'https://boards.greenhouse.io/acmesearch/jobs/4012?gh_src=x', fit: 'strong', why: 'You built a search service in Python.', missing: 'Kubernetes' },
+    { title: 'Search Engineer', company: 'Beta Works', place: 'Remote', link: 'https://jobs.lever.co/betaworks/11aa', fit: 'good', why: 'You measured recall.', missing: '' },
+    { title: 'Engineer', company: 'Made Up', place: '', link: 'https://careers.made-up.example/jobs/1', fit: 'strong', why: 'It is not real.', missing: '' },
+    { title: 'Bad link', company: 'Script', place: '', link: 'javascript:alert(1)', fit: 'good', why: 'Nobody should click this.', missing: '' },
+  ] };
   if (has('rounds')) return {
     summary: 'They want someone who ships and measures.', rounds: [{ title: 'Recruiter call', why: 'The description names it.', prepare: 'Two sentences about you.', stated: true }, { title: 'System design', why: 'Usual for this level.', prepare: 'One round here.', stated: false }],
     topics: [{ topic: 'rag', why: 'They name retrieval.' }, { topic: 'made-up', why: 'Not a topic.' }],

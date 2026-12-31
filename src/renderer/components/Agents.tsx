@@ -1,4 +1,4 @@
-import { AGENT_IDS, AGENTS, type AgentId, type AgentStatus, type AgentView, type Settings } from '../../shared/types.ts';
+import { AGENTS, type AgentId, type AgentStatus, type AgentView, type Settings } from '../../shared/types.ts';
 import { openLink, useAction } from '../lib.ts';
 
 /** How each agent is set up on Windows. Signing in always happens in the agent's own program, never in Cobalt. */
@@ -22,11 +22,6 @@ export function Connect({ agent, status, onRetry }: { agent: AgentId; status: Ex
       <div className="actions"><button type="button" className="primary" onClick={onRetry}>Check again</button><button type="button" onClick={() => openLink(guide)}>Setup guide</button>{missing && agent !== 'local' && <button type="button" className="quiet" onClick={() => pick.mutate(agent)}>Find it myself</button>}</div>
     </div>
   );
-}
-
-export function AgentSelect({ settings, disabled }: { settings: Settings; disabled?: boolean }) {
-  const update = useAction('settings.update');
-  return <select aria-label="Agent" value={settings.agent} disabled={disabled} onChange={(e) => update.mutate({ agent: e.target.value as AgentId })}>{AGENT_IDS.map((id) => <option key={id} value={id}>{AGENTS[id].choice}</option>)}</select>;
 }
 
 export function ModelSelect({ agent, settings, status, disabled }: { agent: AgentId; settings: Settings; status: AgentStatus | undefined; disabled?: boolean }) {

@@ -1,4 +1,5 @@
 import { addDays, daysBetween, localDay, type Day } from '../../shared/dates.ts';
+import { isBehind } from '../../shared/scoring.ts';
 import type { CalendarItem, OwnEvent } from '../../shared/types.ts';
 import type { Applications } from './applications.ts';
 import type { Clock } from './activity.ts';
@@ -88,7 +89,7 @@ export class Calendar {
     const dayOf = (at: string | null | undefined) => (at ? localDay(new Date(at)) : null);
     let ahead = 0;
     return this.#p.learning.map(settings).flatMap((stage, n): CalendarItem[] => {
-      const finished = stage.levels.filter((l) => l.status === 'done' || l.status === 'known');
+      const finished = stage.levels.filter(isBehind);
       const days = stage.levels.flatMap((l) => [dayOf(times.get(l.lesson.id)?.read_at), dayOf(times.get(l.lesson.id)?.completed_at)]).filter((d) => d !== null).sort();
       const left = stage.levels.filter((l) => !finished.includes(l)).reduce((sum, l) => sum + l.lesson.minutes, 0);
       if (left === 0 && days.length === 0) return [];

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ZodType } from 'zod';
 import type { AgentStatus } from '../../shared/types.ts';
-import { AgentError, CliAgent, findProgram, inEmptyFolder, shapeOf, without, type Agent, type AskOptions } from './cli.ts';
+import { AgentError, CliAgent, findProgram, inEmptyFolder, SEARCH_TIME, shapeOf, without, type Agent, type AskOptions } from './cli.ts';
 
 /** Claude Code's settings files can hold an API key, which would win over the plan and be charged. */
 const NO_SETTINGS = ['--setting-sources', ''];
@@ -66,10 +66,27 @@ export class ClaudeCode extends CliAgent implements Agent {
         for (const event of all) this.#noteLimit(event);
         result = all.findLast((r) => r.type === 'result') ?? null;
       } catch { /* Reported below. */ }
-      check(result, err);
-      const parsed = schema.safeParse(result!.structured_output);
-      if (!parsed.success) throw new AgentError('Claude\'s reply was incomplete, so nothing was saved. Try again.');
-      return parsed.data;
+      return shaped(result, err, schema);
+    }));
+  }
+
+  /** Only WebSearch, and not the tool that opens an address: a page could use that to carry a resume away. */
+  search<T>(kind: string, prompt: string, schema: ZodType<T>, signal: AbortSignal): Promise<{ value: T; seen: string }> {
+    const args = ['-p', ...SAFE, '--tools', 'WebSearch', '--allowedTools', 'WebSearch', '--output-format', 'stream-json', '--verbose', '--json-schema', JSON.stringify(shapeOf(schema)), ...this.#choice()];
+    return this.queued(kind, signal, (path) => inEmptyFolder(async (cwd) => {
+      let result: Result | null = null;
+      let seen = '';
+      const { err } = await this.run(path, args, { input: prompt, cwd, signal, timeout: SEARCH_TIME, onLine: (line) => {
+        const event = parse(line);
+        if (!event) return;
+        this.#noteLimit(event);
+        if (event.type === 'user') seen += line;
+        if (event.type === 'result') result = event;
+      } });
+      const value = shaped(result, err, schema);
+      // An answer without a search would be jobs from memory, which are made up or long gone.
+      if (!seen) throw new AgentError('Claude answered without searching the web, so nothing was saved. Try again.');
+      return { value, seen };
     }));
   }
 
@@ -97,6 +114,13 @@ function check(result: Result | null, err: string): void {
   if (/unknown option|unknown argument/i.test(text)) throw new AgentError('Your Claude Code is too old for this. Open a terminal and run "claude update".');
   if (/ENOTFOUND|ECONN|network|fetch failed|connection/i.test(text)) throw new AgentError('Claude could not be reached. Check your internet connection.');
   throw new AgentError(result?.result?.slice(0, 300) || 'Claude Code stopped without a reply. Try again.');
+}
+
+function shaped<T>(result: Result | null, err: string, schema: ZodType<T>): T {
+  check(result, err);
+  const parsed = schema.safeParse(result!.structured_output);
+  if (!parsed.success) throw new AgentError('Claude\'s reply was incomplete, so nothing was saved. Try again.');
+  return parsed.data;
 }
 
 function toolText(name: string, input: Record<string, unknown>): string {

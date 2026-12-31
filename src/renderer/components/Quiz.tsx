@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { QuizQuestion, QuizResult } from '../../shared/types.ts';
-import { Inline } from './ui.tsx';
+import { Inline, StarButton } from './ui.tsx';
 import { useAction } from '../lib.ts';
 
 export function Quiz({ lessonId, quiz, best }: { lessonId: string; quiz: QuizQuestion[]; best: { score: number; total: number } | null }) {
@@ -17,7 +17,7 @@ export function Quiz({ lessonId, quiz, best }: { lessonId: string; quiz: QuizQue
         {quiz.map((q, i) => (
           <li key={i}>
             <fieldset disabled={result !== null}>
-              <legend><span className="count">{i + 1}.</span> <Inline text={q.question} /></legend>
+              <legend><span><span className="count">{i + 1}.</span> <Inline text={q.question} /></span><StarButton kind="quiz" id={`${lessonId}#${i + 1}`} quiet /></legend>
               {q.options.map((option, n) => {
                 const state = result && (n === q.correct ? 'right' : n === answers[i] ? 'wrong' : '');
                 return <label key={n} className={state || undefined}><input type="radio" name={`q${i}`} checked={answers[i] === n} onChange={() => setAnswers({ ...answers, [i]: n })} /><span><Inline text={option} /></span>{state && <span className="mark">{state === 'right' ? 'Correct' : 'Your answer'}</span>}</label>;

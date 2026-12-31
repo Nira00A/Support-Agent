@@ -1,10 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { daysBetween, localDay, type Day } from '../../shared/dates.ts';
-import { levelOf } from '../../shared/scoring.ts';
+import { isBehind, levelOf } from '../../shared/scoring.ts';
 import type { PlanItem, QuestionMeta, Settings, TodayView } from '../../shared/types.ts';
 import type { Activity, Clock } from './activity.ts';
 import type { Applications } from './applications.ts';
+import type { Collections } from './collections.ts';
 import type { ContentStore } from './content.ts';
 import type { Db } from './database.ts';
 import type { Hackathons } from './hackathons.ts';
@@ -28,9 +29,10 @@ export class Today {
   readonly #leetcode: LeetCode;
   readonly #hackathons: Hackathons;
   readonly #mistakes: Mistakes;
+  readonly #collections: Collections;
   readonly #now: Clock;
 
-  constructor(parts: { db: Db; content: ContentStore; settings: SettingsStore; activity: Activity; learning: Learning; applications: Applications; leetcode: LeetCode; hackathons: Hackathons; mistakes: Mistakes; now: Clock }) {
+  constructor(parts: { db: Db; content: ContentStore; settings: SettingsStore; activity: Activity; learning: Learning; applications: Applications; leetcode: LeetCode; hackathons: Hackathons; mistakes: Mistakes; collections: Collections; now: Clock }) {
     this.#db = parts.db;
     this.#content = parts.content;
     this.#settings = parts.settings;
@@ -40,6 +42,7 @@ export class Today {
     this.#leetcode = parts.leetcode;
     this.#hackathons = parts.hackathons;
     this.#mistakes = parts.mistakes;
+    this.#collections = parts.collections;
     this.#now = parts.now;
   }
 
@@ -51,6 +54,7 @@ export class Today {
     const events = this.#activity.day(day);
     const did = (kinds: string[], ref: string) => events.some((e) => kinds.includes(e.kind) && e.ref === ref);
     const solved = new Set(this.#leetcode.solved().map((s) => s.slug));
+    const passed = this.#learning.allProgress(plan.items.filter((i) => i.kind === 'lesson').map((i) => i.id));
     const { questions: _, leetcode: __, ...outlook } = forecast(input);
     return {
       day,
@@ -60,16 +64,17 @@ export class Today {
       items: plan.items.map((item) => ({
         ...item,
         done: item.kind === 'lesson'
-          ? plan.ticked.includes(item.id) || did(['lesson-read', 'lesson-completed'], item.id)
+          ? plan.ticked.includes(item.id) || did(['lesson-read', 'lesson-completed'], item.id) || passed.get(item.id)!.passed
           : item.kind === 'leetcode' ? solved.has(item.id)
             : item.kind === 'leetcode-review' ? did(['leetcode-reviewed'], item.id)
               : did(['question-answered', 'daily-question'], item.id),
       })),
       forecast: outlook,
-      place: this.#learning.map(settings).map((s) => ({ title: s.title, total: s.levels.length, done: s.levels.filter((l) => l.status === 'done' || l.status === 'known').length })),
+      place: this.#learning.map(settings).map((s) => ({ title: s.title, total: s.levels.length, done: s.levels.filter(isBehind).length })),
       nextSteps: this.#applications.dueSteps(day),
       level: levelOf(this.#activity.total()),
       deadlines: this.#hackathons.deadlines(day),
+      again: this.#collections.dueAgain(day),
       weakPoints: this.#mistakes.due(day).length,
     };
   }

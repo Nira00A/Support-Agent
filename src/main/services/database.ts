@@ -163,6 +163,13 @@ const MIGRATIONS = [
   ALTER TABLE applications ADD COLUMN replied_on TEXT;
   UPDATE applications SET reached = CASE WHEN status = 'saved' THEN '' WHEN status IN ('assessment', 'interview', 'offer') THEN status ELSE 'applied' END;
   `,
+  `
+  ALTER TABLE stars ADD COLUMN due_day TEXT;
+  ALTER TABLE stars ADD COLUMN every INTEGER NOT NULL DEFAULT 3;
+  ALTER TABLE resumes ADD COLUMN file TEXT NOT NULL DEFAULT '';
+  ALTER TABLE resumes ADD COLUMN study TEXT;
+  ALTER TABLE resumes ADD COLUMN jobs TEXT;
+  `,
 ];
 
 export class DamagedDatabaseError extends Error {}

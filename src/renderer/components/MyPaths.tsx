@@ -36,7 +36,7 @@ export function MyPaths({ settings }: { settings: Settings }) {
       {settings.paths.map((role) => {
         const own = paths.find((p) => p.role === role)!.clusters;
         const lessons = clusters.filter((c) => own.includes(c.id)).flatMap((c) => c.lessons);
-        const left = lessons.filter((l) => !progress[l]?.completed && !progress[l]?.known);
+        const left = lessons.filter((l) => !progress[l]?.passed && !progress[l]?.known);
         const on = role === settings.role;
         return (
           <li key={role} className={on ? 'card on' : 'card'}>

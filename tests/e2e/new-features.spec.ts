@@ -2,7 +2,7 @@ import type { LeetState } from '../../src/shared/types.ts';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { addDays, formatDay, localDay } from '../../src/shared/dates.ts';
-import { collectLinks, expect, go, openedLinks, RAG, test, writeNote } from './cobalt.ts';
+import { collectLinks, expect, go, openApp, openedLinks, RAG, test, writeNote } from './cobalt.ts';
 import { fakeOllama } from '../fixtures/agents/fake-ollama.ts';
 import { PLAYLIST_LINK } from './web.ts';
 
@@ -45,9 +45,10 @@ test('hackathons: join one, tick a step, get ideas, and see it on the calendar',
   await expect.poll(() => openedLinks(app)).toEqual(['https://sample-1.devpost.com/']);
 
   await go(page, '#/calendar');
-  const bar = page.locator('.bar', { hasText: 'Sample Agents Challenge' }).first();
-  await expect(bar).toHaveAttribute('title', /20% done/);
-  await expect(bar.locator('i')).toHaveAttribute('style', /scaleX\(0\.2\)/);
+  const row = page.getByRole('region', { name: 'Hackathons' }).locator('.time-row').filter({ hasText: 'Sample Agents Challenge' });
+  const short = (n: number) => formatDay(addDays(localDay(), n), { day: 'numeric', month: 'short' });
+  await expect(row).toContainText(`${short(-4)} to ${short(9)}, 20% done`);
+  await expect(row.locator('.time-bar i')).toHaveAttribute('style', /width: 20%/);
 });
 
 test('hackathons: filter by prize money, star, and find the starred ones again', async ({ cobalt }) => {
@@ -66,7 +67,6 @@ test('hackathons: filter by prize money, star, and find the starred ones again',
   await prize.selectOption('');
 
   await cards.filter({ hasText: 'Sample Voice Hack' }).getByRole('button', { name: 'Star' }).click();
-  await expect(page.getByRole('complementary', { name: 'Your progress and activity' }).getByRole('link', { name: 'Sample Voice Hack' })).toBeVisible();
   await page.getByRole('navigation', { name: 'Sections' }).getByText('Learn', { exact: true }).hover();
   await page.getByRole('link', { name: 'My hackathons' }).first().click();
   await expect(page.getByRole('heading', { name: 'My hackathons', level: 1 })).toBeVisible();
@@ -218,38 +218,58 @@ test('roadmap: every role has a path, and they show how to get from one to anoth
   await expect(page.getByRole('button', { name: 'Back' })).toBeVisible();
 });
 
-test('calendar: add an event, drag it to another day, change it, delete it', async ({ cobalt }) => {
+test('calendar: every thing has its own row, says when it starts and ends, and can be dragged', async ({ cobalt }) => {
   const { page } = await cobalt.start();
+  const at = (n: number) => addDays(localDay(), n);
+  const short = (n: number) => formatDay(at(n), { day: 'numeric', month: 'short' });
+  await page.evaluate(async (days) => { for (const [i, [from, to]] of days.entries()) await window.cobalt.call('calendar.save', { title: `Event ${i + 1}`, startsOn: from!, endsOn: to!, progress: 0, color: 'blue', details: '' }); }, [[at(1), at(6)], [at(2), at(6)], [at(2), at(4)]]);
   await go(page, '#/calendar');
-  // The middle of the month is never at the edge of the page.
-  const middle = `${localDay().slice(0, 8)}15`;
   await page.getByRole('button', { name: 'Add event' }).click();
   await page.getByLabel('Name').fill('Mock interview');
-  await page.getByLabel('From').fill(middle);
-  await page.getByLabel('To', { exact: true }).fill(middle);
+  await page.getByLabel('From').fill(at(5));
+  await page.getByLabel('To', { exact: true }).fill(at(6));
   await page.getByRole('button', { name: 'Save event' }).click();
-  const bar = page.locator('.bar', { hasText: 'Mock interview' });
-  const cell = page.getByRole('button', { name: `Add an event on ${formatDay(addDays(middle, 1), { day: 'numeric', month: 'long' })}`, exact: true });
-  await bar.dragTo(cell);
-  await expect(bar).toHaveAttribute('title', new RegExp(formatDay(addDays(middle, 1))));
-  // A drag so quick that the page has had no time to redraw since it began.
-  await page.evaluate(([from, to]) => {
-    const dataTransfer = new DataTransfer();
-    const { left, top } = from!.getBoundingClientRect();
-    const send = (el: Element, type: string) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer, clientX: left + 5, clientY: top + 5 }));
-    send(from!, 'dragstart'); send(to!, 'dragover'); send(to!, 'drop'); send(from!, 'dragend');
-  }, [await bar.elementHandle(), await page.getByRole('button', { name: `Add an event on ${formatDay(addDays(middle, 2), { day: 'numeric', month: 'long' })}`, exact: true }).elementHandle()] as const);
-  await expect(bar).toHaveAttribute('title', new RegExp(formatDay(addDays(middle, 2))));
-  await expect(bar).not.toHaveClass(/moving/);
-  await bar.click();
+  const row = page.locator('.time-row').filter({ hasText: 'Mock interview' });
+  await expect(row).toContainText(`${short(5)} to ${short(6)}`);
+
+  // Events on the same days, and the stages of the path, never touch each other.
+  const boxes = await page.locator('.time-row').evaluateAll((rows) => rows.map((r) => { const { top, bottom } = r.getBoundingClientRect(); return { top, bottom, bars: r.querySelectorAll('.time-bar').length }; }));
+  expect(boxes.length).toBeGreaterThan(4);
+  for (const [i, box] of boxes.entries()) { expect(box.bars).toBe(1); if (i > 0) expect(box.top).toBeGreaterThanOrEqual(boxes[i - 1]!.bottom - 0.5); }
+
+  // The bar begins on the day that the row names.
+  const bar = row.locator('.time-bar');
+  const under = async (n: number) => (await page.getByRole('button', { name: `Add an event on ${dayName(n)}`, exact: true }).boundingBox())!;
+  const left = async () => (await bar.boundingBox())!.x;
+  expect(Math.abs(await left() - (await under(5)).x)).toBeLessThan(3);
+  await bar.scrollIntoViewIfNeeded();
+  const [box, step] = [(await bar.boundingBox())!, (await under(5)).width];
+  await page.mouse.move(box.x + 8, box.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 8 + step * 2, box.y + 8, { steps: 4 });
+  await page.mouse.up();
+  await expect(row).toContainText(`${short(7)} to ${short(8)}`);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(async () => { const e = await window.cobalt.call('calendar.events', undefined); return e.ok && (e.value as { title: string; startsOn: string }[]).find((x) => x.title === 'Mock interview')!.startsOn; })).toBe(at(7));
+
+  await row.getByRole('button', { name: /Mock interview/ }).click();
   await page.getByRole('slider').fill('40');
   await page.getByRole('button', { name: 'Save event' }).click();
-  await expect(bar).toHaveAttribute('title', /40% done/);
-  await bar.click();
+  await expect(row).toContainText('40% done');
+
+  // A kind can be left out, and the month names first and last days.
+  await page.getByRole('button', { name: 'Your path' }).click();
+  await expect(page.getByRole('region', { name: 'Your path' })).toHaveCount(0);
+  await page.getByRole('radio', { name: 'Month' }).click();
+  for (const n of [7, 8]) if (at(n).slice(0, 7) !== localDay().slice(0, 7)) { await page.getByRole('button', { name: 'Next month' }).click(); break; }
+  await page.locator('.day', { hasText: 'Ends: Mock interview' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /Mock interview/ }).click();
   await page.getByRole('button', { name: 'Delete' }).click();
-  await expect(bar).toHaveCount(0);
-  await page.getByRole('button', { name: 'Next month' }).click();
-  await page.getByRole('button', { name: 'This month' }).click();
+  await expect(page.locator('.day', { hasText: 'Mock interview' })).toHaveCount(0);
+  await page.getByRole('radio', { name: 'Timeline' }).click();
+  await expect(row).toHaveCount(0);
+  await page.getByRole('button', { name: 'Later' }).click();
+  await page.getByRole('button', { name: 'Today', exact: true }).click();
 });
 
 test('courses: add a playlist, watch, note the time, and pick up where it stopped', async ({ cobalt }) => {
@@ -290,6 +310,7 @@ test('courses: add a playlist, watch, note the time, and pick up where it stoppe
 test('LeetCode: connect, see what is solved, and plan a review', async ({ cobalt }) => {
   const { page } = await cobalt.start();
   await go(page, '#/settings/apps');
+  await openApp(page, 'LeetCode');
   await page.getByLabel('LeetCode username').fill('sample-user');
   await page.getByRole('button', { name: 'Connect LeetCode' }).click();
   await expect(page.getByText('Connected as sample-user')).toBeVisible();
@@ -472,16 +493,39 @@ test('agent: GPT down the right side of the window, from top to bottom', async (
   await expect(page.getByRole('button', { name: 'Close agent' })).toBeVisible();
 });
 
-test('agent: a local model answers, and one that is not connected says how', async ({ cobalt }) => {
+test('agents: only connected ones are offered, anywhere, and the others wait quietly in Settings', async ({ cobalt }) => {
   const ollama = await fakeOllama();
   cobalt.env['COBALT_OLLAMA'] = ollama.url;
   cobalt.env['COBALT_AGY'] = join(cobalt.root, 'nothing.exe');
+  cobalt.env['COBALT_CODEX'] = resolve('tests/fixtures/agents/fake-codex.mjs');
   const { page } = await cobalt.start();
+  // Chosen once, and gone since: the others take over without a word about it.
+  await page.evaluate(() => window.cobalt.call('settings.update', { agent: 'gemini' }));
+  await page.reload();
+  await go(page, '#/practice');
+  await page.getByRole('button', { name: 'New problems' }).click();
+  const picker = page.getByRole('dialog').getByLabel('Agent', { exact: true });
+  await expect(picker.locator('option')).toHaveText(['Claude', 'GPT', 'DeepSeek and local', 'Connect another']);
+  await expect(page.getByText(/not found|not connected|Antigravity|Gemini/)).toHaveCount(0);
+  await picker.selectOption({ label: 'GPT' });
+  await page.getByLabel('What about?').fill('Caching');
+  await page.getByRole('button', { name: 'Write 5 problems' }).click();
+  await expect(page.getByText('Why did the cache miss?').first()).toBeVisible();
+  expect(JSON.parse(readFileSync(join(cobalt.root, 'claude.jsonl'), 'utf8').trim().split('\n').at(-1)!).args).toContain('--output-schema');
+  await page.getByRole('button', { name: 'Done' }).click();
+
   await go(page, '#/settings/apps');
-  await page.getByRole('button', { name: 'Use Gemini' }).click();
-  const gemini = page.locator('.connection').filter({ has: page.getByRole('heading', { name: 'Gemini', exact: true }) });
+  const agents = page.locator('.connection').filter({ has: page.getByRole('heading', { name: 'Agents', exact: true }) }).first();
+  await expect(agents.locator('summary').first()).toContainText('Claude, GPT, DeepSeek and local connected');
+  const gemini = agents.locator('.connection.inner').filter({ has: page.getByRole('heading', { name: 'Gemini', exact: true }) });
+  await expect(gemini.getByText('Antigravity CLI was not found on this PC.')).toBeHidden();
+  await openApp(page, 'Gemini');
   await expect(gemini.getByText('Antigravity CLI was not found on this PC.')).toBeVisible();
+  await openApp(page, 'DeepSeek and local');
   await page.getByRole('button', { name: 'Use DeepSeek and local' }).click();
+  await openApp(page, 'Agents');
+  await expect(gemini).toBeHidden();
+
   await page.getByRole('button', { name: 'Open agent' }).click();
   const dock = page.getByRole('dialog', { name: 'Agent', exact: true });
   await expect(dock.getByLabel('Model for DeepSeek and local')).toContainText('Automatic (deepseek-r1:8b)');
@@ -490,4 +534,81 @@ test('agent: a local model answers, and one that is not connected says how', asy
   await expect(dock.getByText('Small chunks win.')).toBeVisible();
   await expect(dock.getByText('secret plan')).toHaveCount(0);
   ollama.close();
+});
+
+test('agents: with nobody connected, a page says so in one line and nothing pops up', async ({ cobalt }) => {
+  cobalt.env['FAKE_CLAUDE'] = 'signed-out';
+  for (const name of ['COBALT_CODEX', 'COBALT_AGY']) cobalt.env[name] = join(cobalt.root, 'nothing.exe');
+  cobalt.env['COBALT_OLLAMA'] = 'http://127.0.0.1:9';
+  const { page } = await cobalt.start();
+  await go(page, '#/mock');
+  await expect(page.getByText('This needs an agent.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start the interview' })).toBeDisabled();
+  await expect(page.locator('.notice, .toast')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Choose one in Settings' }).click();
+  await expect(page.getByText('None connected')).toBeVisible();
+});
+
+test('starred: anything can be kept to do again, in one place, and comes back in the plan', async ({ cobalt }) => {
+  const { page } = await cobalt.start();
+  await go(page, '#/leetcode/two-sum');
+  await page.getByRole('button', { name: 'Star', exact: true }).click();
+  await expect(page.getByText(/^Starred\. It comes back on/)).toBeVisible();
+  const back = page.getByLabel('Do it again');
+  await expect(back).toContainText(`Again on ${formatDay(addDays(localDay(), 3), { day: 'numeric', month: 'short' })}`);
+  await back.selectOption({ label: 'In 2 days' });
+  await expect(back.locator('option').first()).toHaveText(`Again on ${formatDay(addDays(localDay(), 2), { day: 'numeric', month: 'short' })}`);
+  await go(page, `#/lesson/${RAG}`);
+  await page.getByRole('tab', { name: 'Quiz' }).click();
+  await page.locator('.quiz li').nth(1).getByRole('button', { name: 'Star' }).click();
+  await page.getByRole('tab', { name: /Interview questions/ }).click();
+  await page.locator('.question').first().getByRole('button', { name: 'Star' }).click();
+  await page.evaluate(async () => { const index = await window.cobalt.call('content.index', undefined); if (index.ok) location.hash = `#/exercise/${(index.value as { exercises: { id: string }[] }).exercises[0]!.id}`; });
+  await page.getByRole('button', { name: 'Star', exact: true }).click();
+
+  await go(page, '#/mistakes');
+  await expect(page.getByRole('tab', { name: 'Do again (4)' })).toHaveAttribute('aria-selected', 'true');
+  const rows = page.getByRole('region', { name: 'Coming back' }).getByRole('listitem');
+  await expect(rows).toHaveCount(4);
+  await page.getByRole('button', { name: 'LeetCode 1' }).click();
+  await expect(rows).toHaveCount(1);
+  await page.getByRole('button', { name: 'Everything' }).click();
+  await rows.filter({ hasText: 'Quiz question' }).getByRole('link').click();
+  await expect(page.locator('.quiz')).toBeVisible();
+  await go(page, '#/mistakes');
+  await page.getByRole('button', { name: 'Done with Two Sum' }).click();
+  await expect(rows).toHaveCount(3);
+});
+
+test('two stars point to the next lesson, with nothing locked', async ({ cobalt }) => {
+  const { page } = await cobalt.start();
+  await go(page, '#/roadmap');
+  const here = page.locator('[aria-current="step"]');
+  const first = (await here.getAttribute('href'))!;
+  const id = first.replace('#/lesson/', '');
+  const second = (await page.locator('.level').nth(1).getAttribute('href'))!;
+  await here.locator('.key').click();
+  await page.getByRole('button', { name: 'I have read the notes' }).click();
+  const move = page.getByRole('status', { name: 'You can move on' });
+  await expect(page.getByRole('tab', { name: 'Quiz' })).toHaveAttribute('aria-selected', 'true');
+  await expect(move).toHaveCount(0);
+  const right = await page.evaluate(async (i) => { const r = await window.cobalt.call('content.lesson', i); return r.ok ? (r.value as { quiz: { correct: number }[] }).quiz.map((q) => q.correct) : []; }, id);
+  for (const [i, answer] of right.entries()) await page.locator('.quiz li').nth(i).getByRole('radio').nth(answer).check();
+  await page.getByRole('button', { name: 'Check answers' }).click();
+  await expect(move).toContainText('2 of 3 stars. You can move on.');
+  await expect(move.getByRole('link', { name: 'Go to the next lesson' })).toHaveAttribute('href', second);
+  await move.getByRole('button', { name: 'Stay for the last star' }).click();
+  await expect(page.getByRole('link', { name: 'Next lesson' })).toHaveAttribute('href', second);
+
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(here).toHaveAttribute('href', second);
+  await expect(page.locator('.walker')).toHaveCount(1);
+  // Coming back later, the pointer simply stands there.
+  await go(page, '#/today');
+  await go(page, '#/roadmap');
+  await expect(here).toHaveAttribute('href', second);
+  await expect(page.locator('.walker')).toHaveCount(0);
+  // A lesson much further on opens like any other.
+  await page.locator('.level').nth(20).locator('.key').click();
+  await expect(page.getByRole('button', { name: 'I have read the notes' })).toBeVisible();
 });

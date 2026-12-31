@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SENIORITY_NAMES, type CompanyPlan, type CompanyTask, type Seniority } from '../../shared/career.ts';
 import { addDays, daysBetween, formatDay } from '../../shared/dates.ts';
-import { Busy, NeedsAgent, useAgent } from '../components/AgentTask.tsx';
+import { AgentPicker, Busy, useAgent } from '../components/AgentTask.tsx';
 import { Choice, Confirm, Dialog, Empty, Meter, PageHead } from '../components/ui.tsx';
 import { arrive, content, go, keep, plural, practiseTopic, useAction, useCall, useKept, useRunning } from '../lib.ts';
 import { levels, type Wanted } from './Interviews.tsx';
@@ -44,7 +44,7 @@ function NewPlan({ onClose }: { onClose: () => void }) {
     <Dialog title="New company plan" onClose={onClose} wide>
       {write.isPending ? <Busy job="company">{agent.name} is planning your days for {company}. You can close this, and the plan appears in the list.</Busy> : (
         <form className="fields" onSubmit={(e) => { e.preventDefault(); write.mutate({ company, posting, seniority, interviewOn: interviewOn || null }); }}>
-          <NeedsAgent agent={agent} />
+          
           <div className="form-grid">
             <label>Company<input autoFocus required value={company} onChange={(e) => setCompany(e.target.value)} /></label>
             <label>Interview on (optional)<input type="date" value={interviewOn} onChange={(e) => setInterviewOn(e.target.value)} /></label>
@@ -52,7 +52,7 @@ function NewPlan({ onClose }: { onClose: () => void }) {
           <div><span className="label">Level</span><Choice label="Level" value={seniority} options={levels} onChange={setSeniority} /></div>
           <label>Job description<textarea className="tall" required value={posting} placeholder="Paste the whole text of the job posting" onChange={(e) => setPosting(e.target.value)} /></label>
           <p className="hint">{agent.name} plans from this text alone. It cannot look the company up, so it does not know their real process.</p>
-          <div className="actions"><button type="submit" className="primary" disabled={!agent.ready || posting.trim().length < 80 || !company.trim()}>Make the plan</button><span className="muted">{agent.cost}</span></div>
+          <div className="actions"><button type="submit" className="primary" disabled={!agent.ready || posting.trim().length < 80 || !company.trim()}>Make the plan</button><AgentPicker agent={agent} /></div>
         </form>
       )}
     </Dialog>

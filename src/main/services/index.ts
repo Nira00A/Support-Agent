@@ -15,14 +15,12 @@ import { Mistakes } from './mistakes.ts';
 import { News } from './news.ts';
 import { Notes } from './notes.ts';
 import { Posts } from './posts.ts';
-import { Projects } from './projects.ts';
 import { Questions } from './questions.ts';
 import { ReadinessMeter } from './readiness.ts';
 import { Resumes } from './resumes.ts';
 import { Reviews } from './reviews.ts';
 import { Roadmaps } from './roadmaps.ts';
 import { SettingsStore } from './settings.ts';
-import { Sheets } from './sheets.ts';
 import { TakeHomes } from './take-homes.ts';
 import { Today } from './today.ts';
 import { Updates } from './updates.ts';
@@ -51,11 +49,10 @@ export function createServices({ db, content, checkScript, now = () => new Date(
   const takeHomes = new TakeHomes(db, content, activity, mistakes, now);
   const companies = new Companies(db, now);
   const calendar = new Calendar({ db, settings, learning, applications, courses, hackathons, companies, takeHomes, now });
-  const projects = new Projects(db, content, activity, now);
-  const readiness = new ReadinessMeter({ db, content, learning, interviews, projects, takeHomes });
-  const today = new Today({ db, content, settings, activity, learning, applications, leetcode, hackathons, mistakes, now });
+  const readiness = new ReadinessMeter({ db, content, learning, interviews, takeHomes });
+  const today = new Today({ db, content, settings, activity, learning, applications, leetcode, hackathons, mistakes, collections, now });
   return {
-    mistakes, interviews, takeHomes, projects, readiness, sheets: new Sheets(db, content), companies, resumes: new Resumes(db, now), posts: new Posts(db, activity, now),
+    mistakes, interviews, takeHomes, readiness, companies, resumes: new Resumes(db, now), posts: new Posts(db, activity, now),
     db, content, settings, activity, learning, applications, exercises, roadmaps, today, questions, notes, collections, leetcode, courses, hackathons, calendar, news, updates, now,
   };
 }

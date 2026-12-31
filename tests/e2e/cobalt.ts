@@ -58,6 +58,8 @@ export const RAG = 'phases/11-llm-engineering/06-rag';
 export const go = (page: Page, hash: string) => page.evaluate((h) => { location.hash = h; }, hash);
 export const choosing = (app: ElectronApplication, path: string) =>
   app.evaluate(({ dialog }, p) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] }); }, path);
+/** Opens one line of Connected apps, or closes it again. */
+export const openApp = (page: Page, name: string) => page.locator('summary').filter({ has: page.getByRole('heading', { name, exact: true }) }).click();
 /** Links open in the browser, so a test collects them instead. */
 export const collectLinks = (app: ElectronApplication) =>
   app.evaluate(({ shell }) => { const g = globalThis as unknown as { opened: string[] }; g.opened = []; shell.openExternal = async (url) => { g.opened.push(url); }; });

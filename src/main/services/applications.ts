@@ -1,5 +1,4 @@
-import type { ApplicationStats, ReplyRow } from '../../shared/career.ts';
-import { addDays, daysBetween, localDay, weekday, type Day } from '../../shared/dates.ts';
+import { addDays, localDay, type Day } from '../../shared/dates.ts';
 import {
   APPLICATION_STATUSES, type Application, type ApplicationInput, type ApplicationStatus, type ImportResult, type Platform, type TodayView,
 } from '../../shared/types.ts';
@@ -128,29 +127,6 @@ export class Applications {
       .slice(0, QUIET_SHOWN)
       .map(({ a, due }) => ({ id: a.id, company: a.company, text: 'No news for 10 days. Send a follow-up.', day: due, overdue: false }));
     return [...planned, ...quiet];
-  }
-
-  // ---------- Statistics ----------
-
-  /** What was sent and what came back. A reply means that they moved the application on. */
-  stats(): ApplicationStats {
-    const rows = this.#db.all<{ platform_id: number; resume_id: number | null; status: ApplicationStatus; reached: string; applied_on: Day | null; replied_on: Day | null }>('SELECT platform_id, resume_id, status, reached, applied_on, replied_on FROM applications WHERE reached <> \'\'');
-    const count = (list: typeof rows) => ({
-      sent: list.length, replied: list.filter((r) => r.reached !== 'applied').length,
-      interviews: list.filter((r) => r.reached === 'interview' || r.reached === 'offer').length, offers: list.filter((r) => r.reached === 'offer').length,
-    });
-    const group = (names: { id: number; name: string }[], of: (r: (typeof rows)[number]) => number | null): ReplyRow[] => names
-      .map((n) => ({ ...n, ...count(rows.filter((r) => of(r) === n.id)) })).filter((n) => n.sent > 0)
-      .sort((a, b) => b.replied / b.sent - a.replied / a.sent || b.sent - a.sent);
-    const waits = rows.flatMap((r) => (r.reached !== 'applied' && r.applied_on && r.replied_on && r.replied_on >= r.applied_on ? [daysBetween(r.applied_on, r.replied_on)] : [])).sort((a, b) => a - b);
-    const today = localDay(this.#now());
-    const thisWeek = addDays(today, -((weekday(today) + 6) % 7));
-    return {
-      ...count(rows), rejected: rows.filter((r) => r.status === 'rejected').length, waiting: rows.filter((r) => r.status === 'applied').length,
-      daysToReply: waits.length ? waits[Math.floor((waits.length - 1) / 2)]! : null,
-      sites: group(this.platforms(), (r) => r.platform_id), resumes: group(this.#db.all('SELECT id, name FROM resumes ORDER BY id'), (r) => r.resume_id),
-      weeks: Array.from({ length: 12 }, (_, i) => { const start = addDays(thisWeek, (i - 11) * 7); return { start, sent: rows.filter((r) => r.applied_on && r.applied_on >= start && r.applied_on < addDays(start, 7)).length }; }),
-    };
   }
 
   // ---------- CSV ----------

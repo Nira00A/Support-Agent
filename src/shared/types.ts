@@ -1,4 +1,3 @@
-import type { ProjectPlan } from './career.ts';
 import type { Day } from './dates.ts';
 import type { EventKind } from './scoring.ts';
 
@@ -85,15 +84,14 @@ export interface ContentIndex {
   earlier: Record<string, string[]>;
   exercises: ExerciseMeta[];
   placement: PlacementArea[];
-  /** One portfolio project for each role. */
-  projects: ProjectPlan[];
 }
 
 // ---------- Progress ----------
 
 export type Rating = 'missed' | 'shaky' | 'solid';
 
-export type LevelStatus = 'done' | 'current' | 'open' | 'known';
+/** `passed` has two of its stars, which is enough to move on. Nothing is ever locked. */
+export type LevelStatus = 'done' | 'passed' | 'current' | 'open' | 'known';
 
 export interface MapLevel {
   lesson: LessonMeta;
@@ -108,6 +106,10 @@ export interface LessonProgress {
   read: boolean;
   known: boolean;
   completed: boolean;
+  /** Stars earned, for reading, the quiz and the questions. */
+  stars: number;
+  /** Enough stars to move on to the next lesson. */
+  passed: boolean;
   bestQuiz: { score: number; total: number } | null;
   answered: string[];
 }
@@ -154,6 +156,8 @@ export interface TodayView {
   place: { title: string; done: number; total: number }[];
   deadlines: { id: string; title: string; daysLeft: number }[];
   nextSteps: { id: number; company: string; text: string; day: Day; overdue: boolean }[];
+  /** Starred things whose day has come. */
+  again: StackItem[];
   /** Weak points from the mistake notebook that are due, besides questions, which are in the plan. */
   weakPoints: number;
 }
@@ -240,6 +244,8 @@ export interface Settings {
   shareName: string;
   shareHeadline: string;
   shareLink: string;
+  /** Where to look for jobs that fit a resume. */
+  jobsWhere: string;
   /** The agents of which the owner has been told where the text they read goes. */
   agentsTold: AgentId[];
 }
@@ -270,6 +276,12 @@ export interface NoteSaved { id: string; version: string; /** Set when another p
 export interface NoteGraph { nodes: { id: string; title: string; item: ItemKey; missing: boolean }[]; links: { source: string; target: string }[] }
 
 // ---------- Stars, playlists, focus ----------
+
+/** What can be starred to do it again. A quiz question is `<lesson>#<number>`. */
+export const AGAIN_KINDS = ['question', 'leetcode', 'exercise', 'quiz', 'lesson'] as const;
+export type AgainKind = (typeof AGAIN_KINDS)[number];
+/** `due` is null for stars from before they had a day. */
+export interface StackItem { kind: AgainKind; ref: string; title: string; detail: string; route: string; addedOn: Day; due: Day | null; every: number }
 
 export interface Playlist { id: number; title: string; questions: string[] }
 export interface Focus { goal: string; steps: { id: string; title: string; done: boolean }[] }
@@ -330,7 +342,9 @@ export interface AgentModel { id: string; name: string; /** Runs on somebody els
 export type AgentStatus =
   | { state: 'ready'; plan: string; version: string; models: AgentModel[] }
   | { state: 'missing' | 'signed-out' | 'no-model' | 'error'; message: string };
-export interface AgentView { status: AgentStatus; callsToday: number; usage: { percent: number; resetsAt: string | null } | null }
+export interface AgentView { status: AgentStatus; /** Can look things up on the web. */ searches: boolean; callsToday: number; usage: { percent: number; resetsAt: string | null } | null }
+/** `current` is who does the work: the chosen agent, or another one while that is not connected. */
+export interface AgentsView { current: AgentId | null; all: Record<AgentId, AgentView> }
 /** `claude` is the name every agent's replies were first stored under. */
 export interface ChatMessage { role: 'you' | 'claude'; agent: AgentId; text: string; added: string[] }
 export interface ChatSummary { id: string; title: string; updatedAt: string }

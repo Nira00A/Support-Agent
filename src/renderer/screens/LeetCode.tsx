@@ -3,8 +3,7 @@ import { formatDay } from '../../shared/dates.ts';
 import type { LeetProblem, LeetState } from '../../shared/types.ts';
 import { Icon } from '../components/marks.tsx';
 import { NotePanel } from '../components/NotePanel.tsx';
-import { SideColumn } from '../components/SideColumn.tsx';
-import { Confirm, Dialog, Empty, Meter, PageHead, Pill } from '../components/ui.tsx';
+import { Confirm, Dialog, Empty, Meter, PageHead, Pill, StarButton } from '../components/ui.tsx';
 import { ago, goBack, openLink, plural, toast, useAction, useCall, useKept } from '../lib.ts';
 
 const urlOf = (slug: string) => `https://leetcode.com/problems/${slug}/`;
@@ -34,28 +33,25 @@ export function LeetCode() {
         {state.user ? <><span className={state.sync.error ? 'late' : 'muted'} title={state.sync.error || undefined}>{state.sync.error ? 'Last sync failed' : `Synced ${ago(state.sync.succeededAt)}`}</span><button type="button" disabled={sync.isPending} onClick={() => sync.mutate(undefined)}><Icon name="refresh" />{sync.isPending ? 'Syncing' : 'Sync now'}</button></>
           : <a className="button primary" href="#/settings/apps">Connect LeetCode</a>}
       </PageHead>
-      <div className="with-side">
-        <div className="stack">
-          <div className="card filters">
-            <div className="chips">{[...LISTS, ...state.lists.map((l) => ({ id: `list-${l.id}`, title: l.title }))].map((l) => <button key={l.id} type="button" className="chip" aria-pressed={chosen === l.id} onClick={() => setChosen(l.id)}>{l.title}</button>)}<button type="button" className="chip" onClick={() => setEditing({ title: '', slugs: [] })}><Icon name="plus" size={13} />New list</button></div>
-            <div><input type="search" aria-label="Search problems" value={query} placeholder="Search by name, pattern or number" onChange={(e) => setQuery(e.target.value)} />{own && <button type="button" onClick={() => setEditing(own)}>Edit list</button>}{next && <a className="button light" href={`#/leetcode/${next.slug}`}>Next problem</a>}</div>
-          </div>
-          {state.due.length > 0 && <p className="notice">{plural(state.due.length, 'problem')} due to be solved again. <a href="#/practice/reviews">Open reviews</a></p>}
-          {inList.length === 0 && <Empty>This list is empty. Use "Edit list" to add problems.</Empty>}
-          {inList.length > 0 && list.length === 0 && <Empty>No problem matches.</Empty>}
-          {patterns.map(({ name, items }) => {
-            const n = items.filter((p) => solved.has(p.slug)).length;
-            const shown = words.length > 0 || open.includes(name);
-            return (
-              <section key={name} className="pattern">
-                <button type="button" aria-expanded={shown} onClick={() => setOpen(open.includes(name) ? open.filter((o) => o !== name) : [...open, name])}><b>{name}</b><Meter value={n / items.length} color="green" label={name} /><span className="muted">{n} / {items.length}</span><Icon name="right" /></button>
-                {shown && <ProblemRows items={items} solved={solved} />}
-              </section>
-            );
-          })}
-          <p className="hint">Lists come from <button type="button" className="link" onClick={() => openLink('https://github.com/neetcode-gh/leetcode')}>NeetCode</button>, under the MIT licence. Problems open on LeetCode.</p>
+      <div className="stack">
+        <div className="filters">
+          <div className="chips">{[...LISTS, ...state.lists.map((l) => ({ id: `list-${l.id}`, title: l.title }))].map((l) => <button key={l.id} type="button" className="chip" aria-pressed={chosen === l.id} onClick={() => setChosen(l.id)}>{l.title}</button>)}<button type="button" className="chip" onClick={() => setEditing({ title: '', slugs: [] })}><Icon name="plus" size={13} />New list</button></div>
+          <div><input type="search" aria-label="Search problems" value={query} placeholder="Search by name, pattern or number" onChange={(e) => setQuery(e.target.value)} />{own && <button type="button" onClick={() => setEditing(own)}>Edit list</button>}{next && <a className="button light" href={`#/leetcode/${next.slug}`}>Next problem</a>}</div>
         </div>
-        <SideColumn />
+        {state.due.length > 0 && <p className="notice">{plural(state.due.length, 'problem')} due to be solved again. <a href="#/practice/reviews">Open reviews</a></p>}
+        {inList.length === 0 && <Empty>This list is empty. Use "Edit list" to add problems.</Empty>}
+        {inList.length > 0 && list.length === 0 && <Empty>No problem matches.</Empty>}
+        {patterns.map(({ name, items }) => {
+          const n = items.filter((p) => solved.has(p.slug)).length;
+          const shown = words.length > 0 || open.includes(name);
+          return (
+            <section key={name} className="pattern">
+              <button type="button" aria-expanded={shown} onClick={() => setOpen(open.includes(name) ? open.filter((o) => o !== name) : [...open, name])}><b>{name}</b><Meter value={n / items.length} color="green" label={name} /><span className="muted">{n} / {items.length}</span><Icon name="right" /></button>
+              {shown && <ProblemRows items={items} solved={solved} />}
+            </section>
+          );
+        })}
+        <p className="hint">Lists come from <button type="button" className="link" onClick={() => openLink('https://github.com/neetcode-gh/leetcode')}>NeetCode</button>, under the MIT licence. Problems open on LeetCode.</p>
       </div>
       {editing && <ListEditor value={editing} problems={problems} onClose={() => setEditing(null)} onRemoved={() => { setChosen('nc150'); setEditing(null); }} onSaved={(id) => { setChosen(`list-${id}`); setEditing(null); }} />}
     </div>
@@ -126,6 +122,7 @@ function Problem({ slug, title, problem, solve, state, siblings }: { slug: strin
   return (
     <div className="page">
       <PageHead title={title} back="leetcode">
+        <StarButton kind="leetcode" id={slug} />
         {state.lists.length > 0 && <select aria-label="Add to list" value="" onChange={(e) => { const l = state.lists.find((x) => x.id === Number(e.target.value)); if (l) save.mutate({ ...l, slugs: [...l.slugs, slug] }); }}><option value="">Add to list</option>{state.lists.map((l) => <option key={l.id} value={l.id} disabled={l.slugs.includes(slug)}>{l.title}</option>)}</select>}
         <button type="button" className="primary" onClick={() => openLink(urlOf(slug))}><Icon name="out" />Open on LeetCode</button>
       </PageHead>

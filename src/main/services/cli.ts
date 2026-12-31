@@ -6,6 +6,7 @@ import { z, type ZodType } from 'zod';
 import type { AgentId, AgentStatus } from '../../shared/types.ts';
 
 const LIMIT_MINUTES = 5;
+export const SEARCH_TIME = 10 * 60_000;
 const CHECK_TIME = 15_000;
 const FOLDER = 'cobalt-agent-';
 
@@ -25,6 +26,8 @@ export interface Agent {
   ask(o: AskOptions): Promise<string>;
   /** One reply in a fixed shape, without any tools. Used on text from the internet. */
   structured<T>(kind: string, prompt: string, schema: ZodType<T>, signal: AbortSignal): Promise<T>;
+  /** Like `structured`, but it may search the web, and nothing else. `seen` holds the results it was shown, where they are known. */
+  search?<T>(kind: string, prompt: string, schema: ZodType<T>, signal: AbortSignal): Promise<{ value: T; seen: string }>;
   stop(): void;
 }
 
