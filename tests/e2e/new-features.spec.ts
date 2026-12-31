@@ -283,8 +283,9 @@ test('courses: add a playlist, watch, note the time, and pick up where it stoppe
   const videos = page.getByRole('list', { name: 'Videos' });
   await expect(videos.getByRole('listitem')).toHaveCount(3);
 
-  // One click plays in the stand-in player and moves it to 1:05. The second pauses at 2:10.
+  // One click plays in the stand-in player and moves it to 1:05. The second pauses at 2:10. An empty frame that is still loading would swallow the click.
   const player = page.frameLocator('.player iframe').locator('body');
+  await expect(player).toContainText('player');
   await player.click();
   await player.click();
   await expect(page.getByRole('button', { name: 'Insert time' })).toBeEnabled();
@@ -295,10 +296,11 @@ test('courses: add a playlist, watch, note the time, and pick up where it stoppe
   await videos.getByRole('button', { name: /Part 2/ }).first().click();
   await expect(page.getByRole('textbox', { name: 'Note' })).not.toContainText('2:10');
   // On a screen of its own the note still takes the time from the video, which goes on where it was.
-  await page.getByRole('button', { name: 'Open the note in a split screen' }).click();
-  await expect(page.locator('.pane')).toHaveCount(2);
+  await expect(player).toContainText('player');
   await player.click();
   await expect(page.getByRole('button', { name: 'Insert time' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Open the note in a split screen' }).click();
+  await expect(page.locator('.pane')).toHaveCount(2);
   await page.locator('.pane').last().getByRole('textbox', { name: 'Note' }).click();
   await page.keyboard.press('Alt+t');
   await expect(page.locator('.pane').last().getByRole('textbox', { name: 'Note' })).toContainText('1:05');
