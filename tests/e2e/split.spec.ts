@@ -191,3 +191,23 @@ test('the full view of a workflow keeps clear of the agent, and one screen does 
   await page.getByRole('button', { name: 'Close full view' }).click();
   await expect(page.locator('.workflow.full')).toHaveCount(0);
 });
+
+test('a divider goes on following the mouse when something takes the pointer from it', async ({ cobalt }) => {
+  const { page } = await cobalt.start();
+  await nav(page, 'Settings').click({ button: 'middle' });
+  const edge = page.getByRole('separator', { name: 'Width of the left side' });
+  const [area, box] = [(await page.locator('.panes').boundingBox())!, (await edge.boundingBox())!];
+  await page.mouse.move(box.x + box.width / 2, 400);
+  await page.mouse.down();
+  await page.mouse.move(area.width * 0.55, 400);
+  // As when another window comes to the front for a moment.
+  await edge.evaluate((el) => { for (let id = 0; id < 20; id++) if (el.hasPointerCapture(id)) el.releasePointerCapture(id); });
+  await page.mouse.move(area.width * 0.6, 400);
+  await page.mouse.move(area.width * 0.65, 400);
+  await page.mouse.up();
+  await expect(edge).toHaveAttribute('aria-valuenow', '65');
+  await page.mouse.move(area.width * 0.4, 400);
+  await expect(edge).toHaveAttribute('aria-valuenow', '65');
+  await edge.dblclick();
+  await expect(edge).toHaveAttribute('aria-valuenow', '50');
+});
