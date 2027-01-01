@@ -283,11 +283,15 @@ test('courses: add a playlist, watch, note the time, and pick up where it stoppe
   const videos = page.getByRole('list', { name: 'Videos' });
   await expect(videos.getByRole('listitem')).toHaveCount(3);
 
-  // One click plays in the stand-in player and moves it to 1:05. The second pauses at 2:10. An empty frame that is still loading would swallow the click.
+  // One click plays in the stand-in player and moves it to 1:05. The second pauses at 2:10. The browser drops a click on a frame that has only just loaded, so one that did nothing is made again.
   const player = page.frameLocator('.player iframe').locator('body');
+  const click = (to: number) => expect(async () => {
+    if (await player.getAttribute('data-at') !== String(to)) await player.click();
+    await expect(player).toHaveAttribute('data-at', String(to), { timeout: 500 });
+  }).toPass();
   await expect(player).toContainText('player');
-  await player.click();
-  await player.click();
+  await click(65);
+  await click(130);
   // The player says where it is a moment after the click.
   await expect(page.getByRole('button', { name: 'Insert time' })).toHaveAttribute('title', /2:10/);
   await page.getByRole('button', { name: 'Insert time' }).click();
@@ -297,8 +301,9 @@ test('courses: add a playlist, watch, note the time, and pick up where it stoppe
   await videos.getByRole('button', { name: /Part 2/ }).first().click();
   await expect(page.getByRole('textbox', { name: 'Note' })).not.toContainText('2:10');
   // On a screen of its own the note still takes the time from the video, which goes on where it was.
-  await expect(player).toContainText('player');
-  await player.click();
+  // For a moment the frame still holds the video before this one.
+  await expect(player).toContainText('player of aaaaaaaaaa2');
+  await click(65);
   await expect(page.getByRole('button', { name: 'Insert time' })).toHaveAttribute('title', /1:05/);
   await page.getByRole('button', { name: 'Open the note in a split screen' }).click();
   await expect(page.locator('.pane')).toHaveCount(2);

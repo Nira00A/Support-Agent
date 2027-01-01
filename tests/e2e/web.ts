@@ -43,6 +43,7 @@ export const withFakeClaude = (dir: string, env: Record<string, string>): Record
 export const PLAYER = `<!doctype html><body>player<script>
 let at = Number(new URLSearchParams(location.search).get('start') || 0), playing = false, heard = false;
 const video = location.pathname.split('/').pop();
+document.body.append(' of ' + video);
 const say = (info) => heard && parent.postMessage(JSON.stringify({ event: 'infoDelivery', info }), '*');
 const all = () => say({ currentTime: at, duration: 600, playerState: playing ? 1 : 2, videoData: { video_id: video }, playlist: ${JSON.stringify(VIDEOS)} });
 addEventListener('message', (e) => {
@@ -51,5 +52,5 @@ addEventListener('message', (e) => {
   if (m.func === 'seekTo') { at = m.args[0]; all(); }
   if (m.func === 'playVideo') { playing = true; all(); }
 });
-document.body.onclick = () => { playing = !playing; at += 65; all(); };
+document.body.onclick = () => { playing = !playing; at += 65; document.body.dataset.at = at; all(); };
 </script></body>`;
