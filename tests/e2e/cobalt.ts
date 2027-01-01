@@ -34,7 +34,11 @@ export const test = base.extend<{ cobalt: Cobalt }>({
         });
         running.add(app);
         app.on('close', () => running.delete(app));
-        await app.context().route(/youtube-nocookie\.com/, (route) => route.fulfill({ contentType: 'text/html', body: PLAYER }));
+        // Inside the app, because a new frame can send its first request before Playwright listens to it, and would then get the real YouTube.
+        await app.evaluate(async ({ app: self, session }, html) => {
+          await self.whenReady();
+          session.defaultSession.protocol.handle('https', (request) => (new URL(request.url).hostname === 'www.youtube-nocookie.com' ? new Response(html, { headers: { 'Content-Type': 'text/html' } }) : Response.error()));
+        }, PLAYER);
         const page = await app.firstWindow();
         page.on('pageerror', (e) => problems.push(e.message));
         page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('Content Security Policy directive: "connect-src') && !m.text().startsWith('Fetch API cannot load')) problems.push(m.text()); });

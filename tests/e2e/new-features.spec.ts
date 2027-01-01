@@ -288,7 +288,8 @@ test('courses: add a playlist, watch, note the time, and pick up where it stoppe
   await expect(player).toContainText('player');
   await player.click();
   await player.click();
-  await expect(page.getByRole('button', { name: 'Insert time' })).toBeEnabled();
+  // The player says where it is a moment after the click.
+  await expect(page.getByRole('button', { name: 'Insert time' })).toHaveAttribute('title', /2:10/);
   await page.getByRole('button', { name: 'Insert time' }).click();
   await expect(page.getByRole('textbox', { name: 'Note' })).toContainText('2:10');
   await page.keyboard.type('tokens are not words');
@@ -298,7 +299,7 @@ test('courses: add a playlist, watch, note the time, and pick up where it stoppe
   // On a screen of its own the note still takes the time from the video, which goes on where it was.
   await expect(player).toContainText('player');
   await player.click();
-  await expect(page.getByRole('button', { name: 'Insert time' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Insert time' })).toHaveAttribute('title', /1:05/);
   await page.getByRole('button', { name: 'Open the note in a split screen' }).click();
   await expect(page.locator('.pane')).toHaveCount(2);
   await page.locator('.pane').last().getByRole('textbox', { name: 'Note' }).click();
