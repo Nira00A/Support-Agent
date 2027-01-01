@@ -39,6 +39,10 @@ Put `[skip ci]` in the commit message to push without one.
 
 Every lesson, question, video and article has a note, in a panel below the page like the
 terminal of a code editor. <kbd>Ctrl</kbd>+<kbd>&#96;</kbd> opens and folds it, and its top edge can be dragged.
+Code that you paste into a note becomes a block coloured in its own language, with a Copy
+button. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> pastes it as plain text. The arrow in
+front of a heading collapses what is under it, in notes and in lessons.
+
 Notes are Markdown files with `[[links]]` and `#tags`, so Obsidian can open the same folder.
 
 ## Split screens

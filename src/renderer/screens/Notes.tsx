@@ -1,11 +1,12 @@
-import { lazy, Suspense, useDeferredValue, useEffect, useState } from 'react';
+import { Suspense, useDeferredValue, useEffect, useState } from 'react';
 import { formatDay, localDay } from '../../shared/dates.ts';
 import { NoteBody, openNote } from '../components/NotePanel.tsx';
 import { Icon } from '../components/marks.tsx';
 import { Confirm, Empty, PageHead, Tabs } from '../components/ui.tsx';
 import { call, go, noteRoute, plural, refresh, routeOf, saveAll, swap, toast, useAction, useCall, useKept } from '../lib.ts';
+import { soon } from '../soon.tsx';
 
-const NoteGraph = lazy(async () => ({ default: (await import('../components/NoteGraph.tsx')).NoteGraph }));
+const NoteGraph = soon(async () => (await import('../components/NoteGraph.tsx')).NoteGraph);
 
 export function Notes({ id }: { id: string }) {
   const [query, setQuery] = useKept('notes-search', '');

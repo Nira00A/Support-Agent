@@ -13,8 +13,9 @@ export class ContentStore {
   readonly dir: string;
   readonly #bundled: ContentIndex;
   #index: ContentIndex;
-  readonly #quizzes: Record<string, QuizQuestion[]>;
-  readonly #questionBodies: Record<string, { prompt: string; answer: AnswerPart[] }>;
+  // By far the largest files, and not needed to open the app.
+  #quizzes: Record<string, QuizQuestion[]> | undefined;
+  #questionBodies: Record<string, { prompt: string; answer: AnswerPart[] }> | undefined;
   #extra = new Map<string, Question>();
   /** For each lesson, every question that counts towards its star. */
   #pools = new Map<string, string[]>();
@@ -25,17 +26,16 @@ export class ContentStore {
 
   constructor(dir: string) {
     if (!existsSync(join(dir, 'index.json'))) throw new Error('The curriculum is missing. Run "npm run content" first.');
-    const load = <T>(name: string) => JSON.parse(readFileSync(join(dir, name), 'utf8')) as T;
     this.dir = dir;
-    this.#bundled = load('index.json');
+    this.#bundled = this.#load('index.json');
     this.#index = this.#bundled;
-    this.leetcode = load<{ problems: LeetProblem[] }>('leetcode.json').problems;
-    this.#quizzes = load('quizzes.json');
-    this.#questionBodies = load('questions.json');
+    this.leetcode = this.#load<{ problems: LeetProblem[] }>('leetcode.json').problems;
     this.#lessons = new Map(this.index.lessons.map((l) => [l.id, l]));
     this.#topics = new Map(this.index.topics.map((t) => [t.id, t]));
     this.setExtra([]);
   }
+
+  #load<T>(name: string): T { return JSON.parse(readFileSync(join(this.dir, name), 'utf8')) as T; }
 
   get index(): ContentIndex { return this.#index; }
 
@@ -62,7 +62,7 @@ export class ContentStore {
     return readFileSync(join(this.dir, 'lessons', `${this.lesson(id).id.slice('phases/'.length).replace('/', '__')}.md`), 'utf8');
   }
 
-  quiz(id: string): QuizQuestion[] | null { return this.#quizzes[id] ?? null; }
+  quiz(id: string): QuizQuestion[] | null { return (this.#quizzes ??= this.#load<Record<string, QuizQuestion[]>>('quizzes.json'))[id] ?? null; }
 
   /** The featured questions first, then the rest that belong to the lesson. */
   lessonQuestions(lessonId: string): string[] { return this.#pools.get(lessonId) ?? []; }
@@ -76,7 +76,7 @@ export class ContentStore {
     const extra = this.#extra.get(id);
     if (extra) return { ...this.#questions.get(id)!, prompt: extra.prompt, answer: extra.answer };
     const meta = this.#questions.get(id) ?? notFound('question', id);
-    return { ...meta, ...this.#questionBodies[id]! };
+    return { ...meta, ...(this.#questionBodies ??= this.#load<Record<string, { prompt: string; answer: AnswerPart[] }>>('questions.json'))[id]! };
   }
 
   dailyQuestions(): QuestionMeta[] { return this.index.questions.filter((q) => q.kind === 'daily'); }

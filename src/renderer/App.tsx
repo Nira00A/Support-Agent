@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Moon, Robot } from './components/marks.tsx';
 import { Toasts } from './components/ui.tsx';
 import { Panes } from './components/Panes.tsx';
@@ -7,9 +7,9 @@ import { call, content, dockShare, goBack, refresh, routeOf, setIndex, toast, us
 import { CHOOSE, readPath, useSplit } from './panes.ts';
 import { PARENTS, readPad } from './sections.ts';
 import { Today } from './screens/Today.tsx';
+import { fetchRest, soon as load } from './soon.tsx';
 
-// Only Today is in the first download. The rest arrive as they are opened, and then stay.
-const load = <P,>(screen: () => Promise<React.ComponentType<P>>) => lazy(async () => ({ default: await screen() }));
+// The app opens with Today alone. The rest follows right after, so that every page then opens at once.
 const Setup = load(async () => (await import('./screens/Setup.tsx')).Setup);
 const StorageProblem = load(async () => (await import('./screens/StorageProblem.tsx')).StorageProblem);
 const Learn = load(async () => (await import('./screens/Roadmap.tsx')).Roadmap);
@@ -61,7 +61,7 @@ export function App() {
 function Ready() {
   const settings = useCall('settings.get');
   const theme = settings.data?.theme;
-  useEffect(() => { if (theme) document.documentElement.dataset['theme'] = theme; }, [theme]);
+  useEffect(() => { if (theme) { document.documentElement.dataset['theme'] = theme; localStorage.setItem('theme', theme); } }, [theme]);
 
   // Work done in the editor, and a new day, are noticed when the owner comes back to the window.
   useEffect(() => {
@@ -97,6 +97,7 @@ function Shell() {
   const [share, setShare] = useState(() => dockShare(Number(localStorage.getItem('agent-share'))));
   useEffect(() => localStorage.setItem('agent-share', String(share)), [share]);
   const [busy, setBusy] = useState(false);
+  useEffect(fetchRest, []);
   const toggle = () => setDock((d) => (d === 'open' ? 'closed' : 'open'));
   useKey((e) => (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j', toggle);
   useKey((e) => e.altKey && e.key === 'ArrowLeft', () => goBack(PARENTS[screen]));

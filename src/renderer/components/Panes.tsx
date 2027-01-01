@@ -69,7 +69,6 @@ const Screen = memo(function Screen({ pane, active, many, column, two, row, rows
   const style = {
     left: column ? 'var(--split)' : 0, width: two ? (column ? 'calc(100% - var(--split))' : 'var(--split)') : '100%',
     top: row ? `var(--row-${column})` : 0, height: rows > 1 ? (row ? `calc(100% - var(--row-${column}))` : `var(--row-${column})`) : '100%',
-    '--travel': pane.back ? -1 : 1,
   } as CSSProperties;
   const use = () => activate(pane.id);
   return (

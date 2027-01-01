@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Markdown } from '../components/LazyMarkdown.tsx';
 import { Icon } from '../components/marks.tsx';
 import { MoveOn } from '../components/MoveOn.tsx';
@@ -8,8 +8,9 @@ import { Quiz } from '../components/Quiz.tsx';
 import { PageHead, Star, StarButton, Tabs } from '../components/ui.tsx';
 import type { LessonMeta } from '../../shared/types.ts';
 import { content, duration, plural, reducedMotion, toast, useAction, useCall, useKept } from '../lib.ts';
+import { soon } from '../soon.tsx';
 
-const ProblemForm = lazy(async () => ({ default: (await import('../components/ProblemForm.tsx')).ProblemForm }));
+const ProblemForm = soon(async () => (await import('../components/ProblemForm.tsx')).ProblemForm);
 
 type Tab = 'notes' | 'quiz' | 'questions';
 
@@ -128,13 +129,17 @@ function Notes({ id, body, children }: { id: string; body: string; children: Rea
     scroller.addEventListener('scroll', onScroll, { passive: true });
     return () => scroller.removeEventListener('scroll', onScroll);
   }, [key]);
-  const jump = (i: number) => headings()[i]?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth' });
+  const jump = (i: number) => {
+    const heading = headings()[i];
+    heading?.closest('.part')?.querySelector<HTMLElement>(':scope > .fold[aria-expanded="false"]')?.click();
+    heading?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth' });
+  };
 
   return (
     <div className="notes">
       <div ref={holder}>
         {resume > 0 && sections[resume] && <p className="notice">You stopped at "{sections[resume]}". <button type="button" className="link" onClick={() => { jump(resume); setResume(0); }}>Continue there</button></p>}
-        <Markdown text={body} />
+        <Markdown text={body} folds />
         {children}
       </div>
       <nav className="outline" aria-label="In this lesson"><ol>{sections.map((s, i) => <li key={i}><button type="button" aria-current={i === active ? 'true' : undefined} onClick={() => jump(i)}>{s}</button></li>)}</ol></nav>

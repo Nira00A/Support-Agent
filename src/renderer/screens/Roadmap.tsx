@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import { localDay } from '../../shared/dates.ts';
 import { isBehind } from '../../shared/scoring.ts';
 import { ActivityGrid } from '../components/ActivityGrid.tsx';
@@ -8,8 +8,9 @@ import { MyPaths } from '../components/MyPaths.tsx';
 import { RolePaths } from '../components/RolePaths.tsx';
 import { Empty, PageHead, Stars, Tabs } from '../components/ui.tsx';
 import { content, duration, plural, swap, useCall, useKept } from '../lib.ts';
+import { soon } from '../soon.tsx';
 
-const Network = lazy(async () => ({ default: (await import('../components/Network.tsx')).Network }));
+const Network = soon(async () => (await import('../components/Network.tsx')).Network);
 
 export function Roadmap({ view }: { view: string }) {
   const { data: stages, error } = useCall('progress.map');

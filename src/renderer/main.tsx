@@ -29,6 +29,9 @@ window.cobalt.onEvent((event) => {
   if (event.type === 'notice') toast(event.text, event.tone);
 });
 
+// The theme of last time, so that the window does not open in the other one first.
+if (localStorage.getItem('theme') === 'light') document.documentElement.dataset['theme'] = 'light';
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode><QueryClientProvider client={queryClient}><ErrorScreen><App /></ErrorScreen></QueryClientProvider></StrictMode>,
 );

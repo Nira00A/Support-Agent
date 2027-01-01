@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { ItemKey, Note } from '../../shared/types.ts';
 import { call, go, noteRoute, openLink, saveAll, toast, useAutosave, useCall, useKey } from '../lib.ts';
@@ -7,8 +7,9 @@ import { padPath, readPad } from '../sections.ts';
 import { Edge } from './Edge.tsx';
 import { Icon } from './marks.tsx';
 import type { NoteEditorHandle } from './NoteEditor.tsx';
+import { soon } from '../soon.tsx';
 
-const Editor = lazy(async () => ({ default: (await import('./NoteEditor.tsx')).NoteEditor }));
+const Editor = soon(async () => (await import('./NoteEditor.tsx')).NoteEditor);
 
 /** Opens what `[[name]]` leads to, and makes the note first if there is none. */
 export async function openNote(name: string) {
@@ -112,7 +113,7 @@ export function NoteBody({ note, item, title, tools, end, page, onBar }: { note:
         {file.current && item && <a className="quiet-link" href={`#/${noteRoute(file.current.id)}`}>Open in Notes</a>}{tools}{end}
       </header>
       <Suspense fallback={<div className="note-editor" />}>
-        <Editor ref={editor} value={text} label="Note" hint="Write anything. [[Name]] links to another note, and #tag groups them." titles={() => lists.current.titles} tags={() => lists.current.tags} onChange={(t) => { setText(t); setStarted(true); }} onNote={(name) => void openNote(name)} onLink={follow} />
+        <Editor ref={editor} name={item || note?.item || note?.id || title} value={text} label="Note" hint="Write anything. [[Name]] links to another note, and #tag groups them." titles={() => lists.current.titles} tags={() => lists.current.tags} onChange={(t) => { setText(t); setStarted(true); }} onNote={(name) => void openNote(name)} onLink={follow} />
       </Suspense>
       {note && note.backlinks.length > 0 && <footer>Linked from {note.backlinks.map((b, i) => <span key={b.id}>{i > 0 && ', '}<a href={`#/${noteRoute(b.id)}`}>{b.title}</a></span>)}</footer>}
     </>

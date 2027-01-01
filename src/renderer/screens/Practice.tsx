@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { Suspense, useMemo, useRef, useState } from 'react';
 import type { QuestionMeta, Rating } from '../../shared/types.ts';
 import { Icon, type IconName } from '../components/marks.tsx';
 import { NotePanel } from '../components/NotePanel.tsx';
@@ -6,8 +6,9 @@ import { QuestionCard } from '../components/QuestionCard.tsx';
 import { SideColumn } from '../components/SideColumn.tsx';
 import { Confirm, Empty, Inline, PageHead, Pill, StarButton, Tabs } from '../components/ui.tsx';
 import { content, DIFFICULTY, duration, go, goBack, nextInQueue, plural, setQueue, swap, toast, useAction, useCall, useKept } from '../lib.ts';
+import { soon } from '../soon.tsx';
 
-const ProblemForm = lazy(async () => ({ default: (await import('../components/ProblemForm.tsx')).ProblemForm }));
+const ProblemForm = soon(async () => (await import('../components/ProblemForm.tsx')).ProblemForm);
 
 const TABS = [
   { id: 'you', label: 'For you', icon: 'you' }, { id: 'all', label: 'All', icon: 'all' }, { id: 'design', label: 'Design', icon: 'design' },

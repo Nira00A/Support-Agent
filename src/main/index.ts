@@ -34,10 +34,12 @@ function log(kind: string, error: unknown): void {
 }
 
 function createWindow(session: Session, updates: AppUpdates): void {
+  let light = false;
+  try { light = session.services.settings.get().theme === 'light'; } catch { /* The folder is missing, which the window explains. */ }
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
   window = new BrowserWindow({
     width: Math.min(1440, width), height: Math.min(920, height), minWidth: 1024, minHeight: 640,
-    show: false, backgroundColor: '#000000', title: 'Cobalt',
+    show: false, backgroundColor: light ? '#ffffff' : '#262624', title: 'Cobalt',
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });
   window.once('ready-to-show', () => window?.show());

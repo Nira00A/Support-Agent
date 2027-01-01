@@ -1,15 +1,18 @@
 import { autocompletion, type CompletionContext } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language';
+import { codeFolding, foldable, foldedRanges, foldKeymap, HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language';
 import { search, searchKeymap } from '@codemirror/search';
 import { Annotation, EditorState, type Range } from '@codemirror/state';
 import { Decoration, type DecorationSet, drawSelection, EditorView, highlightActiveLine, keymap, placeholder, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
+import { plural } from '../lib.ts';
+import { LANGUAGES, languageName } from './languages.ts';
+import { closedHeadings, closeHeadings, CodeBar, FoldArrow, foldAt, pasteCode } from './noteBlocks.ts';
 
 export interface NoteEditorHandle { insert: (text: string) => void; focus: () => void }
-interface Props { value: string; label: string; hint: string; titles: () => string[]; tags: () => string[]; onChange: (text: string) => void; onNote: (name: string) => void; onLink: (url: string) => void; ref?: Ref<NoteEditorHandle> }
+interface Props { /** Under which its closed headings are remembered. */ name: string; value: string; label: string; hint: string; titles: () => string[]; tags: () => string[]; onChange: (text: string) => void; onNote: (name: string) => void; onLink: (url: string) => void; ref?: Ref<NoteEditorHandle> }
 
 const outside = Annotation.define<boolean>();
 const WIKI = /\[\[([^\][\n|#]+)(?:#[^\][|\n]*)?(?:\|([^\][\n]*))?\]\]/g;
@@ -49,9 +52,26 @@ function decorate(view: EditorView): DecorationSet {
     syntaxTree(state).iterate({ from, to, enter: (node) => {
       if (node.name === 'Link' && wiki.some((w) => node.from >= w.from && node.to <= w.to)) return false;
       const heading = node.name.match(/^ATXHeading(\d)$/);
-      if (heading) found.push(Decoration.line({ class: `cm-h${heading[1]}` }).range(state.doc.lineAt(node.from).from));
+      if (heading) {
+        const line = state.doc.lineAt(node.from);
+        found.push(Decoration.line({ class: `cm-h${heading[1]}` }).range(line.from));
+        const closed = foldAt(state, line.to) !== null;
+        if (closed || foldable(state, line.from, line.to)) found.push(Decoration.widget({ widget: new FoldArrow(!closed, line.text.replace(/^#+\s*/, '')), side: -1 }).range(line.from));
+      }
       if (node.name === 'Blockquote') for (let n = state.doc.lineAt(node.from).number; n <= state.doc.lineAt(node.to).number; n++) found.push(Decoration.line({ class: 'cm-quoted' }).range(state.doc.line(n).from));
-      if (node.name === 'FencedCode') { code.push({ from: node.from, to: node.to }); for (let n = state.doc.lineAt(node.from).number; n <= state.doc.lineAt(node.to).number; n++) found.push(Decoration.line({ class: 'cm-coded' }).range(state.doc.line(n).from)); return false; }
+      if (node.name === 'FencedCode') {
+        code.push({ from: node.from, to: node.to });
+        const first = state.doc.lineAt(node.from);
+        const last = state.doc.lineAt(node.to);
+        const whole = node.node.getChildren('CodeMark').length > 1 && last.number > first.number;
+        for (let n = first.number; n <= last.number; n++) found.push(Decoration.line({ class: `cm-coded${n === first.number ? ' cm-code-first' : ''}${n === last.number ? ' cm-code-last' : ''}` }).range(state.doc.line(n).from));
+        if (whole && !active.has(first.number)) {
+          const info = node.node.getChild('CodeInfo');
+          found.push(Decoration.replace({ widget: new CodeBar(languageName(info ? state.sliceDoc(info.from, info.to).trim().split(/\s/)[0]! : '')) }).range(node.from, first.to));
+        }
+        if (whole && !active.has(last.number)) found.push(Decoration.line({ class: 'cm-code-end' }).range(last.from), Decoration.replace({}).range(last.from, last.to));
+        return false;
+      }
       if (node.name === 'InlineCode') code.push({ from: node.from, to: node.to });
       if (node.name === 'Link') { const url = node.node.getChild('URL'); if (url) found.push(Decoration.mark({ class: 'cm-weblink', attributes: { 'data-url': state.sliceDoc(url.from, url.to), title: state.sliceDoc(url.from, url.to) } }).range(node.from, node.to)); }
       if (node.name === 'URL' && node.node.parent?.name !== 'Link') { found.push(Decoration.mark({ class: 'cm-weblink', attributes: { 'data-url': state.sliceDoc(node.from, node.to) } }).range(node.from, node.to)); return; }
@@ -77,16 +97,25 @@ function decorate(view: EditorView): DecorationSet {
 const preview = ViewPlugin.fromClass(class {
   decorations: DecorationSet;
   constructor(view: EditorView) { this.decorations = decorate(view); }
-  update(u: ViewUpdate) { if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || syntaxTree(u.startState) !== syntaxTree(u.state)) this.decorations = decorate(u.view); }
+  update(u: ViewUpdate) { if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || syntaxTree(u.startState) !== syntaxTree(u.state) || foldedRanges(u.startState) !== foldedRanges(u.state)) this.decorations = decorate(u.view); }
 }, { decorations: (p) => p.decorations });
 
 const look = HighlightStyle.define([
   { tag: t.strong, fontWeight: '650' }, { tag: t.emphasis, fontStyle: 'italic' }, { tag: t.strikethrough, textDecoration: 'line-through' }, { tag: t.monospace, fontFamily: 'var(--mono)', fontSize: '0.92em' },
-  { tag: [t.keyword, t.bool], color: 'var(--blue)' }, { tag: t.string, color: 'var(--green)' }, { tag: t.comment, color: 'var(--muted)' }, { tag: t.number, color: 'var(--gold)' }, { tag: t.processingInstruction, color: 'var(--muted)' },
+  { tag: [t.keyword, t.operatorKeyword, t.modifier, t.self], color: 'var(--code-keyword)' }, { tag: [t.string, t.special(t.string), t.regexp, t.attributeValue], color: 'var(--code-string)' },
+  { tag: [t.comment, t.meta], color: 'var(--code-comment)' }, { tag: [t.number, t.bool, t.null, t.atom, t.escape], color: 'var(--code-number)' },
+  { tag: [t.function(t.variableName), t.function(t.propertyName), t.function(t.definition(t.variableName)), t.macroName, t.labelName], color: 'var(--code-name)' },
+  { tag: [t.typeName, t.className, t.definition(t.className), t.namespace, t.tagName, t.standard(t.name)], color: 'var(--code-type)' },
+  { tag: [t.attributeName, t.definition(t.propertyName)], color: 'var(--code-name)' }, { tag: t.processingInstruction, color: 'var(--muted)' },
 ]);
 
+function remembered(key: string): string[] {
+  try { const v: unknown = JSON.parse(localStorage.getItem(key) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; }
+}
+
 /** Markdown that looks finished on every line except the one being typed. */
-export function NoteEditor({ value, label, hint, titles, tags, onChange, onNote, onLink, ref }: Props) {
+export function NoteEditor({ name, value, label, hint, titles, tags, onChange, onNote, onLink, ref }: Props) {
+  const folds = `folds:${name}`;
   const holder = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const latest = useRef({ titles, tags, onChange, onNote, onLink });
@@ -114,13 +143,20 @@ export function NoteEditor({ value, label, hint, titles, tags, onChange, onNote,
     const editor = new EditorView({
       parent: holder.current!,
       state: EditorState.create({ doc: value, extensions: [
-        history(), drawSelection(), highlightActiveLine(), EditorView.lineWrapping, markdown({ base: markdownLanguage }), syntaxHighlighting(look), preview, search({ top: true }), autocompletion({ override: [complete], icons: false }),
-        placeholder(hint), keymap.of([...searchKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]), EditorView.contentAttributes.of({ 'aria-label': label, spellcheck: 'false' }),
+        history(), drawSelection(), highlightActiveLine(), EditorView.lineWrapping, markdown({ base: markdownLanguage, codeLanguages: LANGUAGES }), pasteCode,
+        codeFolding({ preparePlaceholder: (state, { from, to }) => state.doc.lineAt(to).number - state.doc.lineAt(from).number, placeholderDOM: (_view, open, lines: number) => { const el = document.createElement('button'); el.type = 'button'; el.tabIndex = -1; el.className = 'cm-folded'; el.textContent = plural(lines, 'line'); el.title = 'Expand'; el.onclick = open; return el; } }), syntaxHighlighting(look), preview, search({ top: true }), autocompletion({ override: [complete], icons: false }),
+        placeholder(hint), keymap.of([...foldKeymap, ...searchKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]), EditorView.contentAttributes.of({ 'aria-label': label, spellcheck: 'false' }),
         EditorView.domEventHandlers({ mousedown: open }),
-        EditorView.updateListener.of((u) => { if (u.docChanged && !u.transactions.some((tr) => tr.annotation(outside))) latest.current.onChange(u.state.doc.toString()); }),
+        EditorView.updateListener.of((u) => { if (u.docChanged && !u.transactions.some((tr) => tr.annotation(outside))) latest.current.onChange(u.state.doc.toString());
+          if (foldedRanges(u.startState) !== foldedRanges(u.state) && !u.transactions.some((tr) => tr.annotation(outside))) {
+            const closed = closedHeadings(u.state);
+            if (closed.length) localStorage.setItem(folds, JSON.stringify(closed)); else localStorage.removeItem(folds);
+          }
+        }),
       ] }),
     });
     view.current = editor;
+    closeHeadings(editor, remembered(folds));
     return () => editor.destroy();
   }, []);
 
@@ -128,6 +164,7 @@ export function NoteEditor({ value, label, hint, titles, tags, onChange, onNote,
   useEffect(() => {
     const editor = view.current;
     if (editor && editor.state.doc.toString() !== value) editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: value }, annotations: outside.of(true) });
+    if (editor) closeHeadings(editor, remembered(folds));
   }, [value]);
 
   useImperativeHandle(ref, () => ({

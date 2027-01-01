@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { Suspense, useRef, useState } from 'react';
 import { daysBetween, formatDay, localDay } from '../../shared/dates.ts';
 import { paysMoney } from '../../shared/prizes.ts';
 import type { Hackathon, HackathonIdea } from '../../shared/types.ts';
@@ -8,8 +8,9 @@ import { Thinking } from '../components/Thinking.tsx';
 import { Confirm, Dialog, Empty, Meter, PageHead, StarButton } from '../components/ui.tsx';
 import type { WorkflowHandle } from '../components/Workflow.tsx';
 import { ago, go, goBack, openLink, plural, toast, useAction, useCall, useKept, useRunning } from '../lib.ts';
+import { soon } from '../soon.tsx';
 
-const Workflow = lazy(async () => ({ default: (await import('../components/Workflow.tsx')).Workflow }));
+const Workflow = soon(async () => (await import('../components/Workflow.tsx')).Workflow);
 
 const SITES = [['Devpost', 'https://devpost.com/hackathons?challenge_type=all&sort_by=Submission+Deadline&status[]=open'], ['Unstop', 'https://unstop.com/hackathons'], ['Devfolio', 'https://devfolio.co/hackathons'], ['MLH', 'https://www.mlh.com/events'], ['Kaggle', 'https://www.kaggle.com/competitions']] as const;
 const left = (h: Hackathon) => daysBetween(localDay(), h.endsOn);
